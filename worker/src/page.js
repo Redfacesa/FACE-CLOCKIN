@@ -123,10 +123,10 @@ export function kioskPage(code) {
 
     function render(result) {
       const leaving = result.eventType === "CLOCK_OUT";
-      const verb = leaving ? "Clock-out successful" : "Clock-in successful";
-      const greeting = leaving ? "See you soon, " : "Welcome back, ";
       const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ").replace(/[<>]/g, "");
-      showFlow('<p class="muted">' + verb + '</p><div class="time">' + result.timeLabel + '</div><h1>' + greeting + name + '.</h1><p>Attendance recorded</p><p><button class="primary" id="done" type="button">Done</button></p>');
+      const headline = leaving ? name + " signed out." : "Welcome back, " + name + ".";
+      const detail = leaving ? "Signed out" : "Clock-in successful";
+      showFlow('<p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1><p><button class="primary" id="done" type="button">Done</button></p>');
       document.querySelector("#done").onclick = showHome;
     }
 
@@ -244,7 +244,7 @@ export function kioskPage(code) {
         const result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action: payload.suggestedAction });
         const leaving = result.eventType === "CLOCK_OUT";
         const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
-        const greeting = (leaving ? "See you soon, " : "Welcome back, ") + name;
+        const greeting = leaving ? name + " signed out." : "Welcome back, " + name + ".";
         const line = document.querySelector("#face-state");
         if (line) line.textContent = greeting;
         const chip = document.querySelector("#tone-label");

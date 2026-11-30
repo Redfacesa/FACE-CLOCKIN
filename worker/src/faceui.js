@@ -292,7 +292,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
               return;
             }
             const person = [payload.employee.firstName, payload.employee.lastName].filter(Boolean).join(" ");
-            const greeting = payload.suggestedAction === "CLOCK_OUT" ? "See you soon, " + person : "Welcome back, " + person;
+            const greeting = payload.suggestedAction === "CLOCK_OUT" ? person + " signed out." : "Welcome back, " + person + ".";
             state.textContent = greeting;
             setTone("captured", greeting);
             await window.onFaceIdentified?.(payload, descriptor);
