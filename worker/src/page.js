@@ -212,6 +212,8 @@ export function kioskPage(code) {
       resetRecognition();
       home.classList.add("hidden");
       facePanel.classList.remove("hidden");
+      const start = document.querySelector("#face-start");
+      if (start && !start.hidden) start.click();
     }
 
     function startPin() {
@@ -236,13 +238,21 @@ export function kioskPage(code) {
       setInterval(tick, 1000);
       window.faceRequest = () => ({ stationId: state.station.id });
       window.onFaceAttemptStart = () => { resetRecognition(); home.classList.add("hidden"); facePanel.classList.remove("hidden"); };
-      window.onFaceRejected = (message) => { showFaceFailure(message); };
+      window.onFaceRejected = () => {};
       window.onFaceIdentified = async (payload, descriptor) => {
-        if (!payload?.employee?.firstName) { showFaceFailure("Face not recognised."); return; }
-        try { render(await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action: payload.suggestedAction })); }
-        catch (error) { showFaceFailure(error.message); }
+        if (!payload?.employee?.firstName) throw new Error("Face not recognised.");
+        const result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action: payload.suggestedAction });
+        const leaving = result.eventType === "CLOCK_OUT";
+        const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
+        const greeting = (leaving ? "See you soon, " : "Welcome back, ") + name;
+        const line = document.querySelector("#face-state");
+        if (line) line.textContent = greeting;
+        const chip = document.querySelector("#tone-label");
+        if (chip) chip.textContent = greeting;
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        showHome();
       };
-      document.querySelector("#face-back").onclick = showHome;
+      document.querySelector("#face-back").onclick = () => { window.__stopFace?.(); showHome(); };
       document.querySelector("#nfc").onclick = startNfc;
       document.querySelector("#qr").onclick = () => startQr().catch((error) => { document.querySelector("#home-error").textContent = error.message; });
       document.querySelector("#face").onclick = startFace;

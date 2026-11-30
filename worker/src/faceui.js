@@ -141,8 +141,10 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         let latest = null;
         let flashUntil = 0;
         let taking = false;
+        let missed = 0;
         const samples = [];
-        const stop = () => { running = false; box.classList.remove("live"); captureButton.hidden = true; stream.getTracks().forEach((track) => track.stop()); };
+        const stop = () => { running = false; box.classList.remove("live"); captureButton.hidden = true; stream.getTracks().forEach((track) => track.stop()); window.__stopFace = null; };
+        window.__stopFace = stop;
         captureButton.hidden = !enroll;
         captureButton.onclick = () => { if (latest) take(latest, true); };
         state.textContent = prompts[steps[0]];
@@ -158,18 +160,25 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             } else {
               const faces = await faceapi.detectAllFaces(video, options).withFaceLandmarks();
               const found = faces.length === 1 ? faces[0] : null;
-              latest = found;
               const dim = found ? sceneBrightness() : 0;
               if (faces.length > 1) {
+                missed = 0;
                 held = 0;
+                latest = null;
                 drawWire(null);
                 setTone("attention", "Face positioning");
                 state.textContent = "Only one person should be in front of the camera.";
               } else if (!found) {
-                held = 0;
-                drawWire(null);
-                setTone("attention", "Face positioning");
-                state.textContent = "Reposition your face. " + prompts[steps[step]];
+                missed += 1;
+                if (missed < 5 && latest) {
+                  drawWire(latest, "#3ddc84");
+                } else {
+                  held = 0;
+                  latest = null;
+                  drawWire(null);
+                  setTone("attention", "Face positioning");
+                  state.textContent = prompts[steps[step]] || "Look straight at the camera and hold still.";
+                }
               } else if (dim < 12) {
                 held = 0;
                 drawWire(found, "#ff5a5a");
@@ -182,12 +191,14 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                 if (openLevel == null) openLevel = ear;
                 if (ear < openLevel * 0.75) sawBlink = true;
                 else openLevel = openLevel * 0.85 + ear * 0.15;
+                latest = found;
+                missed = 0;
                 const name = steps[step];
                 const ready = !enroll ? Math.abs(pose.yaw) < 0.35 : name === "blink" ? sawBlink && ear > openLevel * 0.9 : poseReady(name, pose);
                 held = ready ? held + 1 : 0;
                 drawWire(found, ready ? "#3ddc84" : "#ff5a5a");
                 setTone(ready ? "aligned" : "attention", ready ? "Face aligned" : "Face positioning");
-                state.textContent = (ready ? "Hold still. " : "Face detected. ") + prompts[name];
+                state.textContent = ready ? "Hold still." : (prompts[name] || "Look straight at the camera and hold still.");
                 if (held >= 2) take(found, false);
               }
             }
@@ -211,6 +222,11 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             }
           } catch (error) {
             taking = false;
+            if (!enroll) {
+              state.textContent = "Hold still.";
+              if (latest) drawWire(latest, "#3ddc84");
+              return;
+            }
             held = 0;
             state.textContent = error.message || "Hold still. The face could not be read.";
             return;
@@ -220,9 +236,10 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (name === "left") sideSign = Math.sign(pose.yaw) || 1;
           if (descriptor && name !== "blink") samples.push({ pose: name, descriptor });
           if (!enroll) {
-            running = false;
+            try { await submit(descriptor, samples, stop); }
+            catch { /* a missed read stays on the camera */ }
             taking = false;
-            submit(descriptor, samples, stop);
+            held = 0;
             return;
           }
           step += 1;
@@ -274,15 +291,21 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
               state.textContent = "Facial recognition: registered.";
               return;
             }
+            const person = [payload.employee.firstName, payload.employee.lastName].filter(Boolean).join(" ");
+            const greeting = payload.suggestedAction === "CLOCK_OUT" ? "See you soon, " + person : "Welcome back, " + person;
+            state.textContent = greeting;
+            setTone("captured", greeting);
             await window.onFaceIdentified?.(payload, descriptor);
             finish();
           } catch (error) {
+            if (!enroll) {
+              state.textContent = "Hold still and look at the camera.";
+              setTone("aligned", "Face aligned");
+              if (latest) drawWire(latest, "#3ddc84");
+              throw error;
+            }
             state.textContent = error.message || "Face not recognised.";
             setTone("attention", "Face positioning");
-            if (!enroll) {
-              finish();
-              window.onFaceRejected?.(state.textContent);
-            }
           }
         }
       } catch (error) {
