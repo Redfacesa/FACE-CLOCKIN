@@ -278,6 +278,16 @@ export function kioskPage(code) {
       document.querySelector("#online").textContent = "Station online · " + payload.station.name;
       tick();
       setInterval(tick, 1000);
+      import("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js").then(async (faceapi) => {
+        window.__tryFaceApi = faceapi;
+        if (!faceapi.nets.faceRecognitionNet.params) {
+          await Promise.all([
+            faceapi.nets.tinyFaceDetector.loadFromUri("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model"),
+            faceapi.nets.faceLandmark68Net.loadFromUri("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model"),
+            faceapi.nets.faceRecognitionNet.loadFromUri("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model"),
+          ]);
+        }
+      }).catch(() => {});
       window.faceRequest = () => ({ stationId: state.station.id, action: state.intent || undefined });
       window.onFaceAttemptStart = () => { resetRecognition(); home.classList.add("hidden"); facePanel.classList.remove("hidden"); };
       window.onFaceRejected = () => {};
@@ -288,7 +298,7 @@ export function kioskPage(code) {
         const leaving = result.eventType === "CLOCK_OUT";
         const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
         const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
-        setTimeout(() => showHome(), 2800);
+        setTimeout(() => showHome(), 1800);
         return greeting;
       };
       document.querySelector("#face-back").onclick = () => { window.__stopFace?.(); showHome(); };

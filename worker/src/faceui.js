@@ -22,9 +22,12 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         <span class="live-badge">Live</span>
         <p class="scan-placeholder">Your face stays visible here</p>
         <p class="live-chip" id="tone-label">Camera off</p>
-        <div class="face-result" id="face-result" hidden>
+        <div class="face-busy" id="face-busy" hidden>
           <div class="face-spinner" id="face-spinner" aria-hidden="true"></div>
-          <div class="face-tick" id="face-tick" hidden aria-hidden="true">
+          <p class="face-busy-label" id="face-busy-label">Detecting face</p>
+        </div>
+        <div class="face-result" id="face-result" hidden>
+          <div class="face-tick" id="face-tick" aria-hidden="true">
             <svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><circle cx="36" cy="36" r="34" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 37.5 L31 48.5 L52 24.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
           <p class="face-welcome" id="face-welcome"></p>
@@ -35,9 +38,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         <h3>Face recognition</h3>
         <p class="lead">${enroll ? "Five angles build this person's face." : "Please keep still while we verify your identity."}</p>
         <ol class="stages">
-          <li data-stage="detect">Detecting face</li>
-          <li data-stage="verify">Verifying identity</li>
-          <li data-stage="granted">Access granted</li>
+          <li data-stage="detect"><span class="stage-dot"></span>Detecting face</li>
+          <li data-stage="verify"><span class="stage-dot"></span>Verifying identity</li>
+          <li data-stage="granted"><span class="stage-dot"></span>Access granted</li>
         </ol>
         <p class="progress" id="face-progress">${enroll ? "0 / 5 angles" : "Live match"}</p>
         <ol id="face-steps">${steps.map(([id, label]) => `<li data-step="${id}">${label}</li>`).join("")}</ol>
@@ -70,24 +73,30 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box .scan-placeholder { position:absolute; inset:0; z-index:2; display:grid; place-items:center; margin:0; color:#b7b1ab; pointer-events:none; }
       #face-box.live .scan-placeholder { display:none; }
       #face-box .live-chip { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); z-index:3; margin:0; padding:8px 14px; border-radius:999px; background:rgba(12,12,14,.72); border:1px solid rgba(255,255,255,.16); color:#fff; font-size:13px; white-space:nowrap; }
-      #face-box .face-result { position:absolute; inset:0; z-index:5; display:grid; place-items:center; place-content:center; gap:14px; background:rgba(7,7,9,.72); backdrop-filter:blur(4px); color:#3ddc84; }
-      #face-box .face-spinner { width:64px; height:64px; border-radius:50%; border:3px solid rgba(255,255,255,.18); border-top-color:#ff2a3a; animation:face-spin .8s linear infinite; }
+      #face-box .face-busy { position:absolute; left:50%; bottom:58px; transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:999px; background:rgba(7,7,9,.7); border:1px solid rgba(255,42,58,.45); pointer-events:none; }
+      #face-box .face-busy .face-spinner { width:22px; height:22px; border-width:2px; }
+      #face-box .face-busy-label { margin:0; color:#fff; font-size:13px; white-space:nowrap; }
+      #face-box .face-result { position:absolute; inset:0; z-index:5; display:grid; place-items:center; place-content:center; gap:14px; background:rgba(7,7,9,.55); color:#3ddc84; }
+      #face-box .face-spinner { width:64px; height:64px; border-radius:50%; border:3px solid rgba(255,255,255,.18); border-top-color:#ff2a3a; animation:face-spin .7s linear infinite; flex:0 0 auto; }
       #face-box .face-tick { color:#3ddc84; filter:drop-shadow(0 0 18px rgba(61,220,132,.55)); animation:face-pop .45s ease-out; }
-      #face-box .face-welcome { margin:0; max-width:16ch; text-align:center; color:#fff; font-size:clamp(22px, 3.4vw, 30px); line-height:1.15; letter-spacing:-.03em; font-weight:600; }
-      #face-box[data-stage="granted"] .live-chip { display:none; }
+      #face-box .face-welcome { margin:0; max-width:18ch; text-align:center; color:#fff; font-size:clamp(22px, 3.4vw, 30px); line-height:1.15; letter-spacing:-.03em; font-weight:600; }
+      #face-box[data-stage="granted"] .live-chip, #face-box[data-stage="granted"] .face-busy { display:none; }
       #face-box .bio-panel { border:1px solid rgba(255,42,58,.28); border-radius:22px; padding:22px; background:radial-gradient(240px 160px at 50% 18%, rgba(255,42,58,.28), transparent 70%), rgba(255,255,255,.03); }
       #face-box .bio-mark { width:148px; height:148px; margin:8px auto 0; border-radius:50%; border:2px solid rgba(255,42,58,.8); box-shadow:0 0 24px rgba(255,42,58,.45), inset 0 0 24px rgba(255,42,58,.25); background:radial-gradient(circle at 50% 42%, transparent 28%, rgba(255,42,58,.85) 30%, transparent 32%), radial-gradient(circle at 50% 58%, transparent 18%, rgba(255,42,58,.7) 19%, transparent 22%); }
       #face-box[data-stage="verify"] .bio-mark, #face-box[data-stage="granted"] .bio-mark { border-color:#3ddc84; box-shadow:0 0 24px rgba(61,220,132,.45), inset 0 0 24px rgba(61,220,132,.2); }
       #face-box .stages { list-style:none; padding:0; margin:18px 0; display:grid; gap:10px; }
-      #face-box .stages li { color:#8d8680; }
-      #face-box .stages li:before { content:""; display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; border:2px solid #5c5854; }
+      #face-box .stages li { color:#8d8680; display:flex; align-items:center; gap:10px; }
+      #face-box .stages .stage-dot { width:12px; height:12px; border-radius:50%; border:2px solid #5c5854; flex:0 0 auto; }
       #face-box[data-stage="detect"] .stages [data-stage="detect"],
       #face-box[data-stage="verify"] .stages [data-stage="detect"],
       #face-box[data-stage="verify"] .stages [data-stage="verify"],
       #face-box[data-stage="granted"] .stages li { color:#fff; }
-      #face-box[data-stage="detect"] .stages [data-stage="detect"]:before,
-      #face-box[data-stage="verify"] .stages [data-stage="verify"]:before,
-      #face-box[data-stage="granted"] .stages [data-stage="granted"]:before { background:#ff2a3a; border-color:#ff2a3a; box-shadow:0 0 10px #ff2a3a; }
+      #face-box[data-stage="detect"] .stages [data-stage="detect"] .stage-dot,
+      #face-box[data-stage="verify"] .stages [data-stage="verify"] .stage-dot { border-color:transparent; border-top-color:#ff2a3a; border-right-color:rgba(255,42,58,.25); border-bottom-color:rgba(255,42,58,.25); border-left-color:rgba(255,42,58,.25); border-width:2px; animation:face-spin .7s linear infinite; }
+      #face-box[data-stage="granted"] .stages [data-stage="granted"] .stage-dot { background:#3ddc84; border-color:#3ddc84; box-shadow:0 0 10px rgba(61,220,132,.55); animation:none; }
+      #face-box[data-stage="verify"] .stages [data-stage="detect"] .stage-dot,
+      #face-box[data-stage="granted"] .stages [data-stage="detect"] .stage-dot,
+      #face-box[data-stage="granted"] .stages [data-stage="verify"] .stage-dot { background:#ff2a3a; border-color:#ff2a3a; animation:none; }
       #face-box .progress { margin:0 0 12px; letter-spacing:.08em; text-transform:uppercase; font-size:13px; color:#b7b1ab; }
       #face-box #face-steps { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:8px; }
       #face-box #face-steps li { padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,.1); color:#b7b1ab; }
@@ -111,23 +120,31 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
     const toneLabel = document.querySelector("#tone-label");
     const progress = document.querySelector("#face-progress");
     const captureButton = document.querySelector("#face-capture");
+    const busyPane = document.querySelector("#face-busy");
+    const busyLabel = document.querySelector("#face-busy-label");
     const resultPane = document.querySelector("#face-result");
-    const spinner = document.querySelector("#face-spinner");
     const tick = document.querySelector("#face-tick");
     const welcome = document.querySelector("#face-welcome");
     const enroll = ${enroll ? "true" : "false"};
-    function showResult(mode, message) {
+    function showBusy(message) {
+      if (busyPane) busyPane.hidden = false;
+      if (busyLabel) busyLabel.textContent = message || "Detecting face";
+      if (resultPane) resultPane.hidden = true;
+    }
+    function hideBusy() {
+      if (busyPane) busyPane.hidden = true;
+    }
+    function showSuccess(message) {
+      hideBusy();
       if (!resultPane) return;
       resultPane.hidden = false;
-      if (spinner) spinner.hidden = mode !== "loading";
-      if (tick) tick.hidden = mode !== "success";
+      if (tick) tick.hidden = false;
       if (welcome) welcome.textContent = message || "";
     }
     function hideResult() {
+      hideBusy();
       if (!resultPane) return;
       resultPane.hidden = true;
-      if (spinner) spinner.hidden = true;
-      if (tick) tick.hidden = true;
       if (welcome) welcome.textContent = "";
     }
     const steps = ${JSON.stringify(steps.map(([id]) => id))};
@@ -156,14 +173,14 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             faceapi.nets.faceRecognitionNet.loadFromUri(${JSON.stringify(MODEL)}),
           ]);
         }
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 } } });
         video.srcObject = stream;
         await video.play();
         if (!video.videoWidth) await new Promise((resolve) => video.onloadeddata = resolve);
         box.classList.add("live");
         if (enroll) box.classList.add("enroll");
         document.querySelector("#face-start").hidden = true;
-        const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.35 });
+        const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.4 });
         let running = true;
         let step = 0;
         let held = 0;
@@ -176,22 +193,31 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         let taking = false;
         let missed = 0;
         const samples = [];
-        const stop = () => { running = false; box.classList.remove("live"); captureButton.hidden = true; stream.getTracks().forEach((track) => track.stop()); window.__stopFace = null; };
+        const needHold = enroll ? 2 : 1;
+        const stop = () => { running = false; box.classList.remove("live"); captureButton.hidden = true; hideBusy(); stream.getTracks().forEach((track) => track.stop()); window.__stopFace = null; };
         window.__stopFace = stop;
         captureButton.hidden = !enroll;
         captureButton.onclick = () => { if (latest) take(latest, true); };
         state.textContent = prompts[steps[0]];
+        setTone("attention", "Detecting face");
+        showBusy("Detecting face");
         mark();
         const watch = async () => {
-          if (!running) return;
+          if (!running || taking) {
+            if (running) setTimeout(watch, 90);
+            return;
+          }
           try {
             if (!video.videoWidth) {
               state.textContent = "Waiting for the camera picture…";
               setTone("attention", "Face positioning");
+              showBusy("Detecting face");
             } else if (Date.now() < flashUntil) {
               drawWire(latest, "#3ddc84");
             } else {
-              const faces = await faceapi.detectAllFaces(video, options).withFaceLandmarks();
+              const faces = enroll
+                ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
+                : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
               const found = faces.length === 1 ? faces[0] : null;
               const dim = found ? sceneBrightness() : 0;
               if (faces.length > 1) {
@@ -200,22 +226,25 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                 latest = null;
                 drawWire(null);
                 setTone("attention", "Face positioning");
+                showBusy("Detecting face");
                 state.textContent = "Only one person should be in front of the camera.";
               } else if (!found) {
                 missed += 1;
-                if (missed < 5 && latest) {
+                if (missed < 4 && latest) {
                   drawWire(latest, "#3ddc84");
                 } else {
                   held = 0;
                   latest = null;
                   drawWire(null);
-                  setTone("attention", "Face positioning");
+                  setTone("attention", "Detecting face");
+                  showBusy("Detecting face");
                   state.textContent = prompts[steps[step]] || "Look straight at the camera and hold still.";
                 }
-              } else if (dim < 12) {
+              } else if (dim < 10) {
                 held = 0;
                 drawWire(found, "#ff5a5a");
                 setTone("attention", "Face positioning");
+                showBusy("Detecting face");
                 state.textContent = "The picture is too dark. Face a light, then look at the camera.";
               } else {
                 const points = found.landmarks.positions;
@@ -227,18 +256,19 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                 latest = found;
                 missed = 0;
                 const name = steps[step];
-                const ready = !enroll ? Math.abs(pose.yaw) < 0.35 : name === "blink" ? sawBlink && ear > openLevel * 0.9 : poseReady(name, pose);
+                const ready = !enroll ? Math.abs(pose.yaw) < 0.42 : name === "blink" ? sawBlink && ear > openLevel * 0.9 : poseReady(name, pose);
                 held = ready ? held + 1 : 0;
                 drawWire(found, ready ? "#3ddc84" : "#ff5a5a");
-                setTone(ready ? "aligned" : "attention", ready ? "Face aligned" : "Face positioning");
+                setTone(ready ? "aligned" : "attention", ready ? "Face aligned" : "Detecting face");
+                showBusy(ready ? "Hold still" : "Detecting face");
                 state.textContent = ready ? "Hold still." : (prompts[name] || "Look straight at the camera and hold still.");
-                if (held >= 2) take(found, false);
+                if (held >= needHold) take(found, false);
               }
             }
           } catch (error) {
             state.textContent = error.message || "The camera frame could not be read. It will try again.";
           }
-          if (running) setTimeout(watch, 280);
+          if (running) setTimeout(watch, enroll ? 180 : 90);
         };
         async function take(found, manual) {
           if (!running || taking || Date.now() < flashUntil) return;
@@ -248,15 +278,20 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           let descriptor = null;
           try {
             if (!(enroll && name === "blink")) {
-              const full = await faceapi.detectSingleFace(video, options).withFaceLandmarks().withFaceDescriptor();
-              const raw = full?.descriptor;
-              if (!raw || raw.length !== 128) throw new Error("Hold still. The face could not be read.");
-              descriptor = Array.from(raw);
+              const raw = found?.descriptor;
+              if (raw && raw.length === 128) {
+                descriptor = Array.from(raw);
+              } else {
+                const full = await faceapi.detectSingleFace(video, options).withFaceLandmarks().withFaceDescriptor();
+                if (!full?.descriptor || full.descriptor.length !== 128) throw new Error("Hold still. The face could not be read.");
+                descriptor = Array.from(full.descriptor);
+              }
             }
           } catch (error) {
             taking = false;
             if (!enroll) {
               state.textContent = "Hold still.";
+              showBusy("Detecting face");
               if (latest) drawWire(latest, "#3ddc84");
               return;
             }
@@ -278,7 +313,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           step += 1;
           held = 0;
           sawBlink = false;
-          flashUntil = Date.now() + 700;
+          flashUntil = Date.now() + 420;
           setTone("captured", "Capture successful");
           state.textContent = "Capture successful.";
           mark();
@@ -286,10 +321,10 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           taking = false;
           if (step >= steps.length) {
             captureButton.hidden = true;
-            setTimeout(() => submit(enroll ? null : descriptor, samples, stop), 720);
+            setTimeout(() => submit(enroll ? null : descriptor, samples, stop), 420);
             return;
           }
-          setTimeout(() => { if (running && Date.now() >= flashUntil) state.textContent = prompts[steps[step]]; }, 720);
+          setTimeout(() => { if (running && Date.now() >= flashUntil) state.textContent = prompts[steps[step]]; }, 420);
         }
         function poseReady(name, pose) {
           if (name === "center") return Math.abs(pose.yaw) < 0.2;
@@ -311,7 +346,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         async function submit(descriptor, captured, finish) {
           state.textContent = enroll ? "Saving the facial template…" : "Hold still.";
           setTone("aligned", enroll ? "Capture successful" : "Verifying identity");
-          if (!enroll) showResult("loading", "Verifying identity");
+          if (!enroll) showBusy("Verifying identity");
           try {
             const extra = window.faceRequest?.() ?? {};
             const body = enroll ? { samples: captured, ...extra } : { descriptor, method: "face", ...extra };
@@ -327,21 +362,20 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             }
             const person = [payload.employee.firstName, payload.employee.lastName].filter(Boolean).join(" ");
             const intent = window.faceIntent || payload.suggestedAction;
-            const recording = intent === "CLOCK_OUT" ? "Clocking out…" : "Clocking in…";
-            state.textContent = "Hold still.";
-            setTone("aligned", recording);
-            showResult("loading", recording);
+            showBusy(intent === "CLOCK_OUT" ? "Clocking out" : "Clocking in");
             const greeting = await window.onFaceIdentified?.(payload, descriptor);
             const line = greeting || (intent === "CLOCK_OUT" ? "Goodbye, " + person + "." : "Welcome back, " + person + ".");
             state.textContent = line;
-            setTone("captured", line);
-            showResult("success", line);
+            setTone("captured", "Access granted");
+            if (progress) progress.textContent = "Access granted";
+            showSuccess(line);
             finish();
           } catch (error) {
             hideResult();
             if (!enroll) {
               state.textContent = "Hold still and look at the camera.";
-              setTone("aligned", "Face aligned");
+              setTone("attention", "Detecting face");
+              showBusy("Detecting face");
               if (latest) drawWire(latest, "#3ddc84");
               throw error;
             }
