@@ -63,6 +63,14 @@ export function clearCookie() {
   return `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
+export function clearAdminCookie() {
+  return `rf_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+}
+
+export function clearAllCookies() {
+  return [clearCookie(), clearAdminCookie()];
+}
+
 export async function companyApiToken(secret, companyId) {
   return `${companyId}.${await hmac(secret, `api:${companyId}`)}`;
 }

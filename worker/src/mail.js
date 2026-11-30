@@ -59,9 +59,10 @@ export async function sendSignupAlert(env, { companyName, ownerName, email, busi
   });
 }
 
-export async function sendAdminLink(env, { link }) {
+export async function sendAdminLink(env, { link, email = "info@redface.co.za" }) {
   const user = env.SMTP_USER || "info@redface.co.za";
   const password = env.SMTP_PASSWORD;
+  const to = String(email || "info@redface.co.za").trim().toLowerCase() || "info@redface.co.za";
   if (!password) {
     const error = new Error("Email sending is not configured.");
     error.status = 503;
@@ -69,10 +70,13 @@ export async function sendAdminLink(env, { link }) {
     throw error;
   }
   const text = [
-    "Open the Try Clock In admin platform.",
+    "Open the Try Clock In platform admin desk.",
     "",
-    "This link signs in info@redface.co.za for 30 minutes:",
+    `This link signs in ${to} for platform approvals only. It does not open the company workspace.`,
+    "",
     link,
+    "",
+    "Company login stays at /login.",
     "",
     "If you did not ask for this, ignore the email.",
     "",
@@ -82,8 +86,8 @@ export async function sendAdminLink(env, { link }) {
     user,
     password,
     from: `Red Face Workforce <${user}>`,
-    to: "info@redface.co.za",
-    subject: "Try Clock In admin sign-in",
+    to,
+    subject: "Try Clock In platform admin sign-in",
     text,
   });
 }

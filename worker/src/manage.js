@@ -57,12 +57,14 @@ export function loginPage({ error = "" } = {}) {
     <main class="gate">
       <p class="mark">REDFACE</p>
       <h1>Company sign in</h1>
+      <p class="lead">This opens your business workspace for employees, stations, and attendance. Platform approvals use a separate admin link.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       <form method="post" action="/login">
         <label>Email<input name="email" type="email" required></label>
         <label>Password<input name="password" type="password" required></label>
         <button class="button" type="submit">Enter workspace</button>
       </form>
+      <p class="sub" style="margin-top:18px"><a href="/admin">Platform admin / approvals</a></p>
     </main>`);
 }
 

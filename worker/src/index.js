@@ -1,6 +1,6 @@
 import { adminGate, holdPage, landingPage, reviewPage, signupPage } from "./site.js";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
-import { adminCookie, can, clearCookie, companyApiToken, openToken, readAdminSession, readApiCompany, readSession, sessionCookie, signSession } from "./auth.js";
+import { adminCookie, can, clearAllCookies, clearAdminCookie, companyApiToken, openToken, readAdminSession, readApiCompany, readSession, sessionCookie, signSession } from "./auth.js";
 import { METHODS, zonedNow, publicEmployee } from "./clock.js";
 import { randomToken } from "./crypto.js";
 import {
@@ -113,7 +113,7 @@ async function route(request, env, url) {
   if (url.pathname === "/signup/resend" && request.method === "POST") return resendVerification(request, env, url);
   if (url.pathname.startsWith("/verify/")) return verifyEmail(request, env, url);
   if (url.pathname === "/login") return login(request, env);
-  if (url.pathname === "/logout" && request.method === "POST") return redirect("/", clearCookie());
+  if (url.pathname === "/logout" && request.method === "POST") return redirect("/", clearAllCookies());
   if (url.pathname === "/app" || url.pathname.startsWith("/app/")) return dashboard(request, env, url);
   if (url.pathname.startsWith("/t/")) return html(credentialCardPage(decodeURIComponent(url.pathname.slice(3))));
   if (url.pathname.startsWith("/s/")) {
@@ -204,9 +204,19 @@ async function verifyEmail(request, env, url) {
   }
 }
 
+function platformAdmins(env) {
+  return String(env.PLATFORM_ADMINS || "info@redface.co.za")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function platformAdminEmail(env) {
+  return platformAdmins(env)[0] || "info@redface.co.za";
+}
+
 function isPlatformAdmin(env, email) {
-  const configured = String(env.PLATFORM_ADMINS || "info@redface.co.za");
-  return configured.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean).includes(String(email || "").toLowerCase());
+  return platformAdmins(env).includes(String(email || "").toLowerCase());
 }
 
 async function documentsFor(env, applications) {
@@ -219,35 +229,41 @@ async function documentsFor(env, applications) {
 }
 
 async function platformReview(request, env, url) {
+  const ownerEmail = platformAdminEmail(env);
+  if (url.pathname === "/admin/logout" && request.method === "POST") {
+    return redirect("/admin", clearAdminCookie());
+  }
   if (url.pathname === "/admin/login" && request.method === "POST") {
     const token = await signSession(env.SESSION_SECRET, {
       uid: "platform-admin",
       companyId: "platform",
       role: "platform",
-      email: "info@redface.co.za",
+      email: ownerEmail,
       exp: Date.now() + 30 * 60 * 1000,
     });
     try {
-      await sendAdminLink(env, { link: `${url.origin}/admin/enter?token=${encodeURIComponent(token)}` });
-      return html(adminGate({ sent: true }));
+      await sendAdminLink(env, { link: `${url.origin}/admin/enter?token=${encodeURIComponent(token)}`, email: ownerEmail });
+      return html(adminGate({ sent: true, email: ownerEmail }));
     } catch (error) {
-      return html(adminGate({ error: error.message || "The sign-in email could not be sent." }), 503);
+      return html(adminGate({ error: error.message || "The sign-in email could not be sent.", email: ownerEmail }), 503);
     }
   }
   if (url.pathname === "/admin/enter") {
     const session = await openToken(env.SESSION_SECRET, url.searchParams.get("token"));
-    if (session?.role !== "platform" || session.email !== "info@redface.co.za") return html(adminGate({ error: "That sign-in link has expired. Request another." }), 401);
+    if (session?.role !== "platform" || !isPlatformAdmin(env, session.email)) {
+      return html(adminGate({ error: "That sign-in link has expired. Request another.", email: ownerEmail }), 401);
+    }
     const cookieToken = await signSession(env.SESSION_SECRET, {
       uid: "platform-admin",
       companyId: "platform",
       role: "platform",
-      email: "info@redface.co.za",
+      email: session.email,
       exp: Date.now() + 12 * 60 * 60 * 1000,
     });
     return redirect("/admin", adminCookie(cookieToken));
   }
   const admin = await platformOwner(request, env);
-  if (!admin) return html(adminGate());
+  if (!admin) return html(adminGate({ email: ownerEmail }));
   const documentMatch = url.pathname.match(/^\/admin\/documents\/([^/]+)$/);
   if (documentMatch) {
     const document = await businessDocument(env.DB, documentMatch[1]);
@@ -266,45 +282,30 @@ async function platformReview(request, env, url) {
   if (reviewMatch && request.method === "POST") {
     const form = await request.formData();
     try {
-      await reviewCompany(env.DB, reviewMatch[1], String(form.get("action") ?? ""), "info@redface.co.za", form.get("note"));
+      await reviewCompany(env.DB, reviewMatch[1], String(form.get("action") ?? ""), admin.email || ownerEmail, form.get("note"));
       return redirect("/admin");
     } catch (error) {
       const applications = await listApplications(env.DB);
-      return html(reviewPage({ applications, documentsByCompany: await documentsFor(env, applications), error: error.message || "The review could not be saved." }), error.status || 400);
+      return html(reviewPage({ applications, documentsByCompany: await documentsFor(env, applications), email: admin.email || ownerEmail, error: error.message || "The review could not be saved." }), error.status || 400);
     }
   }
   const applications = await listApplications(env.DB);
-  return html(reviewPage({ applications, documentsByCompany: await documentsFor(env, applications), incidents: await listIncidents(env.DB) }));
+  return html(reviewPage({ applications, documentsByCompany: await documentsFor(env, applications), incidents: await listIncidents(env.DB), email: admin.email || ownerEmail }));
 }
 
 async function platformOwner(request, env) {
   const admin = await readAdminSession(request, env.SESSION_SECRET);
-  if (admin) return admin;
-  const session = await readSession(request, env.SESSION_SECRET);
-  if (!session?.uid) return null;
-  const user = await env.DB.prepare("SELECT email FROM company_users WHERE id = ? AND status = 'active'").bind(session.uid).first();
-  if (!isPlatformAdmin(env, user?.email)) return null;
-  return { ...session, email: user.email, role: "platform" };
+  if (!admin) return null;
+  if (!isPlatformAdmin(env, admin.email)) return null;
+  return admin;
 }
 
 async function login(request, env) {
   if (request.method !== "POST") return html(loginPage());
   const form = await request.formData();
   try {
-    const email = form.get("email");
-    const account = await authenticate(env.DB, email, form.get("password"));
-    const cookies = [await sessionCookieFor(env, account)];
-    if (isPlatformAdmin(env, email)) {
-      cookies.push(adminCookie(await signSession(env.SESSION_SECRET, {
-        uid: account.uid,
-        companyId: account.companyId,
-        role: "platform",
-        email: "info@redface.co.za",
-        exp: Date.now() + 12 * 60 * 60 * 1000,
-      })));
-      return redirect("/admin", cookies);
-    }
-    return redirect("/app", cookies);
+    const account = await authenticate(env.DB, form.get("email"), form.get("password"));
+    return redirect("/app", await sessionCookieFor(env, account));
   } catch (error) {
     if (!error.status) throw error;
     return html(loginPage({ error: error.message }), error.status);

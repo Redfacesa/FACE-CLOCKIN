@@ -282,27 +282,28 @@ export function holdPage({ user, documents = [] }) {
   </body></html>`;
 }
 
-export function adminGate({ sent = false, error = "" } = {}) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin</title><style>${publicStyle}</style></head><body>
-    <header class="top"><a class="brand" href="/">TRY CLOCK IN</a></header>
+export function adminGate({ sent = false, error = "", email = "info@redface.co.za" } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Platform admin</title><style>${publicStyle}</style></head><body>
+    <header class="top"><a class="brand" href="/">TRY CLOCK IN</a><nav><a class="btn quiet" href="/login">Company login</a></nav></header>
     <main>
-      <h1>Platform owner</h1>
-      <p class="lead">info@redface.co.za is the admin. That account is already registered. Sign in with it to approve businesses and see anything that breaks.</p>
-      ${sent ? `<p>The sign-in link is on its way to info@redface.co.za.</p>` : ""}
+      <p class="kicker">Platform only</p>
+      <h1>Approve businesses</h1>
+      <p class="lead">This is the Red Face platform desk. It is separate from company login. Use the email link to open approvals. Your company workspace still uses Business login at /login.</p>
+      ${sent ? `<p>The platform sign-in link is on its way to ${escapeHtml(email)}.</p>` : ""}
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-      <p><a class="btn" href="/login">Sign in</a></p>
-      <form method="post" action="/admin/login"><button class="btn quiet" type="submit">Email a sign-in link</button></form>
+      <form method="post" action="/admin/login"><button class="btn" type="submit">Email platform sign-in link</button></form>
+      <p class="lead" style="margin-top:22px">Company owners with employees sign in here: <a href="/login">Business login</a></p>
     </main>
   </body></html>`;
 }
 
-export function reviewPage({ applications, documentsByCompany, incidents = [], error = "" }) {
+export function reviewPage({ applications, documentsByCompany, incidents = [], error = "", email = "info@redface.co.za" } = {}) {
   const cards = applications.filter((item) => item.status !== "active").map((item) => {
     const docs = documentsByCompany[item.id] ?? [];
     return `<article class="card"><h3>${escapeHtml(item.name)}</h3>
       <p>${escapeHtml(item.business_type || "company")} · ${escapeHtml(item.status)} · ${escapeHtml(item.email)} · email ${item.email_verified_at ? "verified" : "not verified"}</p>
       <p>${escapeHtml(item.registration_number || "No CIPC number")} · ${escapeHtml(item.address || "")}</p>
-      <p>Owner ${escapeHtml(item.full_name)} · ID ${escapeHtml(item.owner_id_number || "not supplied")} · about ${escapeHtml(item.employee_estimate || "—")} people</p>
+      <p>Owner ${escapeHtml(item.full_name)} · ID ${escapeHtml(item.owner_id_number || "not supplied")} · about ${escapeHtml(item.employee_estimate || "-")} people</p>
       <ul>${docs.map((doc) => `<li><a href="/admin/documents/${doc.id}">${escapeHtml(doc.kind)} · ${escapeHtml(doc.filename)}</a></li>`).join("") || "<li>No documents</li>"}</ul>
       <form method="post" action="/admin/companies/${item.id}">
         <label>Note<textarea name="note"></textarea></label>
@@ -314,11 +315,11 @@ export function reviewPage({ applications, documentsByCompany, incidents = [], e
   }).join("");
   const live = applications.filter((item) => item.status === "active").map((item) => `<li>${escapeHtml(item.name)} <form style="display:inline" method="post" action="/admin/companies/${item.id}"><button name="action" value="suspend">Suspend</button></form></li>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Business review</title><style>${publicStyle}</style></head><body>
-    <header class="top"><a class="brand" href="/admin">TRY CLOCK IN REVIEW</a></header>
+    <header class="top"><a class="brand" href="/admin">TRY CLOCK IN REVIEW</a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
     <main>
-      <p class="kicker">Platform owner · info@redface.co.za</p>
+      <p class="kicker">Platform owner · ${escapeHtml(email)}</p>
       <h1>Business applications</h1>
-      <p class="lead">Approvals and breaks stay here, so a company does not have to work out a platform failure.</p>
+      <p class="lead">Approvals stay here. Your own company with employees uses Business login and opens /app, not this desk.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       <h2>When something breaks</h2>
       <div class="card">${incidents.map((item) => `<p>${escapeHtml(item.created_at.slice(0, 16).replace("T", " "))} · ${escapeHtml(item.status)} · ${escapeHtml(item.path)} · ${escapeHtml(item.message)}</p>`).join("") || "<p>Nothing has broken.</p>"}</div>
