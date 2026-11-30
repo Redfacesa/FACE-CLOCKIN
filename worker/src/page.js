@@ -294,7 +294,15 @@ export function kioskPage(code) {
       window.onFaceIdentified = async (payload, descriptor) => {
         if (!payload?.employee?.firstName) throw new Error("Face not recognised.");
         const action = chosenAction(payload.suggestedAction);
-        const result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action });
+        let result;
+        try {
+          result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action });
+        } catch (error) {
+          const message = String(error?.message || "");
+          if (/already clocked in/i.test(message)) throw new Error("You are already clocked in. Go back and choose Clock out.");
+          if (/already clocked out/i.test(message)) throw new Error("You are already clocked out. Go back and choose Clock in.");
+          throw error;
+        }
         const leaving = result.eventType === "CLOCK_OUT";
         const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
         const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";

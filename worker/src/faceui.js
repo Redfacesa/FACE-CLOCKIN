@@ -74,6 +74,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box.live .scan-placeholder { display:none; }
       #face-box .live-chip { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); z-index:3; margin:0; padding:8px 14px; border-radius:999px; background:rgba(12,12,14,.72); border:1px solid rgba(255,255,255,.16); color:#fff; font-size:13px; white-space:nowrap; }
       #face-box .face-busy { position:absolute; left:50%; bottom:58px; transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:999px; background:rgba(7,7,9,.7); border:1px solid rgba(255,42,58,.45); pointer-events:none; }
+      #face-box .face-busy[hidden], #face-box .face-result[hidden] { display:none !important; }
       #face-box .face-busy .face-spinner { width:22px; height:22px; border-width:2px; }
       #face-box .face-busy-label { margin:0; color:#fff; font-size:13px; white-space:nowrap; }
       #face-box .face-result { position:absolute; inset:0; z-index:5; display:grid; place-items:center; place-content:center; gap:14px; background:rgba(7,7,9,.55); color:#3ddc84; }
@@ -191,6 +192,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         let latest = null;
         let flashUntil = 0;
         let taking = false;
+        let locked = false;
         let missed = 0;
         const samples = [];
         const needHold = enroll ? 2 : 1;
@@ -202,9 +204,24 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         setTone("attention", "Detecting face");
         showBusy("Detecting face");
         mark();
+        async function postJson(url, body, timeoutMs = 8000) {
+          const control = new AbortController();
+          const timer = setTimeout(() => control.abort(), timeoutMs);
+          try {
+            const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: control.signal });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.error || "Face not recognised.");
+            return payload;
+          } catch (error) {
+            if (error?.name === "AbortError") throw new Error("Verification timed out. Try again.");
+            throw error;
+          } finally {
+            clearTimeout(timer);
+          }
+        }
         const watch = async () => {
-          if (!running || taking) {
-            if (running) setTimeout(watch, 90);
+          if (!running || taking || locked) {
+            if (running && !locked) setTimeout(watch, 90);
             return;
           }
           try {
@@ -271,7 +288,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (running) setTimeout(watch, enroll ? 180 : 90);
         };
         async function take(found, manual) {
-          if (!running || taking || Date.now() < flashUntil) return;
+          if (!running || taking || locked || Date.now() < flashUntil) return;
           const name = steps[step];
           if (enroll && name === "blink" && !manual && !sawBlink) return;
           taking = true;
@@ -305,7 +322,13 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (descriptor && name !== "blink") samples.push({ pose: name, descriptor });
           if (!enroll) {
             try { await submit(descriptor, samples, stop); }
-            catch { /* a missed read stays on the camera */ }
+            catch (error) {
+              locked = true;
+              hideBusy();
+              setTone("attention", "Try again");
+              state.textContent = error?.message || "Face not recognised. Tap Cancel, then try again.";
+              if (progress) progress.textContent = "Try again";
+            }
             taking = false;
             held = 0;
             return;
@@ -350,9 +373,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           try {
             const extra = window.faceRequest?.() ?? {};
             const body = enroll ? { samples: captured, ...extra } : { descriptor, method: "face", ...extra };
-            const response = await fetch(${JSON.stringify(postUrl)}, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-            const payload = await response.json();
-            if (!response.ok) throw new Error(payload.error || "Face not recognised.");
+            const payload = await postJson(${JSON.stringify(postUrl)}, body, enroll ? 15000 : 8000);
             if (!enroll && !payload?.employee?.firstName) throw new Error("Face not recognised.");
             if (enroll) {
               finish();
@@ -362,6 +383,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             }
             const person = [payload.employee.firstName, payload.employee.lastName].filter(Boolean).join(" ");
             const intent = window.faceIntent || payload.suggestedAction;
+            setTone("aligned", intent === "CLOCK_OUT" ? "Clocking out" : "Clocking in");
             showBusy(intent === "CLOCK_OUT" ? "Clocking out" : "Clocking in");
             const greeting = await window.onFaceIdentified?.(payload, descriptor);
             const line = greeting || (intent === "CLOCK_OUT" ? "Goodbye, " + person + "." : "Welcome back, " + person + ".");
@@ -373,10 +395,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           } catch (error) {
             hideResult();
             if (!enroll) {
-              state.textContent = "Hold still and look at the camera.";
-              setTone("attention", "Detecting face");
-              showBusy("Detecting face");
-              if (latest) drawWire(latest, "#3ddc84");
+              if (latest) drawWire(latest, "#ff5a5a");
               throw error;
             }
             state.textContent = error.message || "Face not recognised.";
