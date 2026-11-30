@@ -13,6 +13,16 @@ export const PRICING = {
   currency: "ZAR",
 };
 
+/** What setup + monthly maintenance includes for each business. */
+export const PACKAGE_INCLUDES = [
+  "NFC access cards for employees",
+  "Business cards for the company",
+  "Google review kit for the business",
+  "QR clock-in and login system",
+  "Monthly report per employee: time worked and salary linked to that person",
+  "Face clocking, stations, attendance board, and payroll-ready exports",
+];
+
 export function isComplimentaryEmail(email) {
   return String(email || "").trim().toLowerCase().endsWith("@redface.co.za");
 }
@@ -29,4 +39,12 @@ export function setupProductLabel() {
 
 export function subscriptionProductLabel() {
   return `${PRICING.subUsd} / mo · ${PRICING.subZar}`;
+}
+
+export function packageIncludesHtml(escapeHtml = (v) => String(v ?? "")) {
+  return PACKAGE_INCLUDES.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+}
+
+export function packageIncludesText() {
+  return PACKAGE_INCLUDES.join("; ");
 }

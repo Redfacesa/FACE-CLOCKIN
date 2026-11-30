@@ -789,7 +789,7 @@ async function confirmPaystackReturn(env, user, url) {
   if (meta.companyId && meta.companyId !== user.company_id) return "That payment belongs to another company.";
   if (meta.kind === "setup") {
     await markCompanySetupPaid(env.DB, user.company_id, reference);
-    return `Business setup paid (${setupProductLabel()}). Red Face can verify and unlock the workspace.`;
+    return `Business setup paid (${setupProductLabel()}). Package includes NFC cards, business cards, Google review, QR clock-in, and monthly time plus salary reports with maintenance. Red Face can verify and unlock.`;
   }
   if (meta.kind === "plan") {
     await activatePaidPlan(env.DB, user.company_id);

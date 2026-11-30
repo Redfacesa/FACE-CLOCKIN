@@ -1,5 +1,5 @@
 import { INDUSTRIES } from "./platform.js";
-import { PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
+import { PACKAGE_INCLUDES, PRICING, packageIncludesHtml, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -144,29 +144,26 @@ export function landingPage() {
       </section>
       <section class="section" id="pricing">
         <p class="kicker">Commercial</p>
-        <h2>Business setup unlocks the stack.</h2>
-        <p class="lead">Pay once, verify ownership, then Red Face unlocks clocking. Prices show in rand and US dollars for national and international teams.</p>
+        <h2>Setup and maintenance. Full stack included.</h2>
+        <p class="lead">One setup fee unlocks the business. Monthly maintenance keeps cards, QR, reviews and payroll reports running. Prices in rand and US dollars for national and international teams.</p>
         <div class="price">
           <article class="featured">
             <span class="tag">Required</span>
             <p class="kicker" style="margin:0">Business setup</p>
             <strong class="mono-price">${PRICING.setupZar}</strong>
             <p class="dual">${PRICING.setupUsd} USD · one-time via Paystack</p>
-            <p>Face, NFC, QR, stations, attendance board, reports and payroll tools. Workspace stays locked until this payment clears and Red Face verifies the business.</p>
-            <ul class="spec">
-              <li>Owner documents and email verification first</li>
-              <li>Paystack checkout from the business account</li>
-              <li>Red Face review unlocks live clocking</li>
-            </ul>
+            <p>Paid after email verification. Red Face then verifies ownership and unlocks live clocking.</p>
+            <ul class="spec">${packageIncludesHtml(escapeHtml)}</ul>
           </article>
           <article>
-            <p class="kicker" style="margin:0">Platform subscription</p>
+            <p class="kicker" style="margin:0">Monthly maintenance</p>
             <strong class="mono-price">${PRICING.subUsd}</strong>
-            <p class="dual">${subscriptionProductLabel()} · billed monthly</p>
-            <p>Ongoing platform access for active workspaces. Same product surface in ZA and abroad.</p>
+            <p class="dual">${subscriptionProductLabel()}</p>
+            <p>Keeps the workspace live: NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports.</p>
             <ul class="spec">
+              <li>Same inclusions every month while the plan is active</li>
               <li>Red Face internal accounts stay complimentary</li>
-              <li>NFC cards optional at ${PRICING.cardZar} each</li>
+              <li>Extra NFC cards available at ${PRICING.cardZar} each when you need more</li>
             </ul>
           </article>
         </div>
@@ -254,7 +251,7 @@ export function signupPage({ error = "", values = {} } = {}) {
     <main>
       <p class="kicker">Business onboarding</p>
       <h1>Register your business</h1>
-      <p class="lead">Owner or authorised representative only. After email verification you pay business setup (${setupProductLabel()}) on Paystack. Red Face then verifies and unlocks clocking. Red Face internal accounts stay complimentary.</p>
+      <p class="lead">Owner or authorised representative only. After email verification you pay business setup (${setupProductLabel()}) on Paystack. That covers NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports once maintenance is active. Red Face internal accounts stay complimentary.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       <form id="signup-form" method="post" action="/signup" enctype="multipart/form-data">
         <section id="signup-edit">
@@ -282,7 +279,7 @@ export function signupPage({ error = "", values = {} } = {}) {
         <label>Proof of business address<input type="file" name="addressProof" accept="application/pdf,image/jpeg,image/png"></label>
         <label>Proof of authority, if you are not the owner<input type="file" name="authority" accept="application/pdf,image/jpeg,image/png"></label>
         <fieldset><legend>Commercial package</legend>
-          <label><input type="radio" name="plan" value="business" checked> Business setup ${setupProductLabel()} one-time, then ${subscriptionProductLabel()} while the workspace stays active. Paid on Paystack after email verification. Red Face accounts are complimentary.</label>
+          <label><input type="radio" name="plan" value="business" checked> Setup ${setupProductLabel()} + maintenance ${subscriptionProductLabel()}. Includes NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports. Paid on Paystack after email verification. Red Face accounts are complimentary.</label>
         </fieldset>
         <label><input type="checkbox" name="terms" value="on" required> I am the owner or I have authority to register this business. I accept that employee face templates are used only for attendance, with notice, and that a tag or PIN is available.</label>
         <p><button class="btn" type="button" id="signup-review-btn">Review before sending</button></p>
@@ -319,7 +316,8 @@ export function signupPage({ error = "", values = {} } = {}) {
           ["Owner", val("ownerName")],
           ["ID / passport", val("ownerId")],
           ["Email for verification", val("email")],
-          ["Package", "Business setup ${setupProductLabel()}"],
+          ["Package", "Setup ${setupProductLabel()} + maintenance ${subscriptionProductLabel()}"],
+          ["Includes", "NFC cards, business cards, Google review, QR clock-in, monthly time and salary reports"],
           ["Main document", fileName("registration")],
           ["Address proof", fileName("addressProof")],
           ["Authority proof", fileName("authority")],
@@ -350,6 +348,9 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Application status</title><style>${publicStyle}
   .pay-box { margin:22px 0; padding:22px; border-radius:24px; border:1px solid rgba(255,42,58,.45); background:radial-gradient(280px 140px at 0 0, rgba(255,42,58,.22), transparent 70%), var(--panel); }
   .pay-box strong { display:block; font-size:34px; letter-spacing:-.04em; margin:8px 0; }
+  .pay-box .spec { display:grid; gap:8px; margin:16px 0; padding:0; list-style:none; }
+  .pay-box .spec li { display:flex; gap:10px; align-items:flex-start; color:var(--muted); font-size:14px; }
+  .pay-box .spec li::before { content:""; width:6px; height:6px; margin-top:8px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); flex:0 0 auto; }
   .ok { color:#9be7b8; }
   </style></head><body>
     <header class="top"><a class="brand" href="/">TRY CLOCK IN</a></header>
@@ -364,7 +365,8 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
         <p class="kicker">Paystack checkout</p>
         <strong>${escapeHtml(pricing.setupZar)}</strong>
         <p class="lead">${escapeHtml(pricing.setupUsd)} USD · one-time business setup</p>
-        <p>Charge the company card or EFT via Paystack. After payment clears, Red Face can approve and unlock live stations.</p>
+        <p>Unlocks NFC access cards, business cards, Google review kit, QR clock-in, and the path to monthly employee time plus salary reports. Pay via Paystack, then Red Face verifies and opens live stations.</p>
+        <ul class="spec">${PACKAGE_INCLUDES.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
         <form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="setup"><button class="btn" type="submit">Pay ${escapeHtml(pricing.setupZar)} with Paystack</button></form>
       </section>`}
       ${complimentary ? `<p class="ok">Red Face complimentary access. No setup charge.</p>` : ""}
