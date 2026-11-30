@@ -299,8 +299,8 @@ export function kioskPage(code) {
           result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action });
         } catch (error) {
           const message = String(error?.message || "");
-          if (/already clocked in/i.test(message)) throw new Error("You are already clocked in. Go back and choose Clock out.");
-          if (/already clocked out/i.test(message)) throw new Error("You are already clocked out. Go back and choose Clock in.");
+          if (/already clocked in/i.test(message)) throw new Error("You are already clocked in.");
+          if (/already clocked out/i.test(message)) throw new Error("You are already clocked out.");
           throw error;
         }
         const leaving = result.eventType === "CLOCK_OUT";

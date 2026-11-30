@@ -343,9 +343,15 @@ export async function saveFaceTemplate(db, companyId, employeeId, samples) {
     if (gap < 0.02) throw httpError("Each step needs a different angle. Turn your head and register again.", 400, "face_inconsistent");
     if (gap > 0.72) throw httpError("Those angles do not look like the same person. Use better light and register again.", 400, "face_inconsistent");
   }
+  const left = captured.find((sample) => sample.pose === "left").descriptor;
+  const right = captured.find((sample) => sample.pose === "right").descriptor;
+  if (descriptorDistance(left, right) < 0.02) {
+    throw httpError("Left and right look the same. Turn clearly each way, then register again.", 400, "face_inconsistent");
+  }
   const employee = await employeeInCompany(db, companyId, employeeId);
   if (!employee) throw httpError("That employee is not in this company.", 404, "employee_missing");
   const now = new Date().toISOString();
+  // Replace active templates only after every sample has passed validation above.
   const statements = [
     db.prepare(
       `INSERT INTO consents (id, company_id, employee_id, purpose, notice_version, consented_at)
