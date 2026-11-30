@@ -1,6 +1,6 @@
 import { adminGate, holdPage, landingPage, reviewPage, signupPage } from "./site.js";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
-import { adminCookie, can, clearCookie, openToken, readAdminSession, readSession, sessionCookie, signSession } from "./auth.js";
+import { adminCookie, can, clearCookie, companyApiToken, openToken, readAdminSession, readApiCompany, readSession, sessionCookie, signSession } from "./auth.js";
 import { METHODS, zonedNow, publicEmployee } from "./clock.js";
 import { randomToken } from "./crypto.js";
 import {
@@ -34,7 +34,7 @@ import {
 } from "./manage.js";
 import { sendAdminLink, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
-import { reportCsv, reportPdf } from "./payroll.js";
+import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
 import {
   authenticate,
   board,
@@ -129,6 +129,7 @@ async function route(request, env, url) {
   if (url.pathname.startsWith("/api/qr/") && request.method === "GET") {
     return json(await qrStatus(decodeURIComponent(url.pathname.slice("/api/qr/".length)), env));
   }
+  if (url.pathname === "/api/v1/attendance" && request.method === "GET") return json(await apiAttendance(request, env, url));
   if (url.pathname === "/api/identify" && request.method === "POST") return json(await identify(request, env));
   if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env));
   if (url.pathname.startsWith("/v/")) return phone(request, env, url);
@@ -527,9 +528,16 @@ async function dashboard(request, env, url) {
       return new Response(reportCsv(report), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="attendance-${requested}.csv"` } });
     }
     if (path === "/app/reports/export.pdf") {
-      return new Response(reportPdf(report), { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="attendance-${requested}.pdf"` } });
+      return new Response(reportPdf(report, user.company_name), { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="attendance-${requested}.pdf"` } });
+    }
+    if (path === "/app/reports/export.html") {
+      return new Response(reportHtml({ report, company: user.company_name }), { headers: { "content-type": "text/html; charset=utf-8" } });
     }
     return html(reportsPage({ user, report, month: requested }));
+  }
+  if (path === "/app/billing/checkout" && request.method === "POST") {
+    guard("billing");
+    return paystackCheckout(env, user, await request.formData(), url.origin);
   }
   if (path === "/app/billing" || path === "/app/subscription") {
     guard("billing");
@@ -542,7 +550,7 @@ async function dashboard(request, env, url) {
       await saveCompany(env.DB, user.company_id, Object.fromEntries(await request.formData()));
       return redirect("/app/settings");
     }
-    return html(settingsPage({ user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)), team: await listTeam(env.DB, user.company_id) }));
+    return html(settingsPage({ user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)), team: await listTeam(env.DB, user.company_id), apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id) }));
   }
   if (path === "/app/settings/team" && request.method === "POST") {
     guard("settings");
@@ -667,6 +675,34 @@ async function phone(request, env, url) {
     }
   }
   return html(phoneConfirmPage({ name: employee?.first_name ?? "there", action, token }));
+}
+
+async function apiAttendance(request, env, url) {
+  const companyId = await readApiCompany(env.SESSION_SECRET, request.headers.get("authorization"));
+  if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+  const company = await env.DB.prepare("SELECT name, timezone FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
+  if (!company) throw httpError("That company is not active.", 404, "company_missing");
+  const month = url.searchParams.get("month") || zonedNow(new Date(), company.timezone).workDate.slice(0, 7);
+  const report = await monthlyReport(env.DB, companyId, month, company.timezone);
+  return { company: company.name, month, status: report.status, employees: report.rows.map((row) => ({ name: row.name, number: row.number, hours: Number((row.workedMinutes / 60).toFixed(2)), overtimeHours: Number((row.overtimeMinutes / 60).toFixed(2)), lateMinutes: row.lateMinutes, absences: row.absences })) };
+}
+
+async function paystackCheckout(env, user, form, origin) {
+  if (!env.PAYSTACK_SECRET_KEY) throw httpError("Card payments are not connected yet.", 503, "paystack_missing");
+  const kind = String(form.get("kind") || "");
+  const products = { plan: 150000, card: 15000, setup: 15000 };
+  const amount = products[kind];
+  if (!amount) throw httpError("Choose the monthly plan, an NFC card, or card setup.", 400, "product_rejected");
+  const body = { email: user.email, amount, currency: "ZAR", callback_url: `${origin}/app/billing`, metadata: { kind, companyId: user.company_id } };
+  if (kind === "plan") body.plan = "PLN_f7r958mlhdudbhf";
+  const response = await fetch("https://api.paystack.co/transaction/initialize", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json();
+  if (!payload.status || !payload.data?.authorization_url) throw httpError(payload.message || "Paystack did not start that payment.", 502, "paystack_rejected");
+  return redirect(payload.data.authorization_url);
 }
 
 async function employeeView(env, user, employee, extra = {}) {

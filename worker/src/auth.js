@@ -63,6 +63,23 @@ export function clearCookie() {
   return `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
+export async function companyApiToken(secret, companyId) {
+  return `${companyId}.${await hmac(secret, `api:${companyId}`)}`;
+}
+
+export async function readApiCompany(secret, header) {
+  const token = String(header || "").replace(/^Bearer\s+/i, "");
+  const split = token.lastIndexOf(".");
+  if (split <= 0) return null;
+  const companyId = token.slice(0, split);
+  const signature = token.slice(split + 1);
+  const expected = await hmac(secret, `api:${companyId}`);
+  if (expected.length !== signature.length) return null;
+  let difference = 0;
+  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ signature.charCodeAt(index);
+  return difference === 0 ? companyId : null;
+}
+
 async function hmac(secret, value) {
   const key = await crypto.subtle.importKey(
     "raw",

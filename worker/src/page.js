@@ -125,7 +125,7 @@ export function kioskPage(code) {
       const leaving = result.eventType === "CLOCK_OUT";
       const verb = leaving ? "Clock-out successful" : "Clock-in successful";
       const greeting = leaving ? "See you soon, " : "Welcome back, ";
-      const name = String(result.employee.firstName || "").replace(/[<>]/g, "");
+      const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ").replace(/[<>]/g, "");
       showFlow('<p class="muted">' + verb + '</p><div class="time">' + result.timeLabel + '</div><h1>' + greeting + name + '.</h1><p>Attendance recorded</p><p><button class="primary" id="done" type="button">Done</button></p>');
       document.querySelector("#done").onclick = showHome;
     }

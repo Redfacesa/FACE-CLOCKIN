@@ -127,9 +127,27 @@ export function reportCsv(report) {
   return [header, ...lines].map((cells) => cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\r\n");
 }
 
-export function reportPdf(report) {
+export function reportHtml({ report, company }) {
+  const rows = report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}<br><small>${escapeHtml(row.number)}</small></td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}</td><td>${row.absences}</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(company)} ${escapeHtml(report.month)}</title><style>
+    body { margin:0; font-family:Georgia,serif; color:#1c1c1c; background:#fff; }
+    header { background:#111; color:#fff; padding:36px 40px; }
+    header em { color:#ff2a3a; font-style:normal; }
+    main { padding:32px 40px; }
+    table { width:100%; border-collapse:collapse; }
+    th { text-align:left; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#666; border-bottom:2px solid #111; }
+    td { padding:12px 8px; border-bottom:1px solid #eee; }
+    small { color:#666; }
+  </style></head><body><header><p>TRY <em>CLOCK IN</em></p><h1>${escapeHtml(company)}</h1><p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. This is not a wage payment.</p></header><main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td>No employees.</td></tr>"}</tbody></table></main></body></html>`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+export function reportPdf(report, company = "Try Clock In") {
   const lines = [
-    `Red Face Workforce  ${report.month}  ${report.status}`,
+    `${company}  ${report.month}  ${report.status}`,
     "Estimated attendance and payroll. This is not a wage payment.",
     "Overtime uses the company multiplier. Deductions apply only where the company enabled them.",
     ...report.rows.flatMap((row) => [

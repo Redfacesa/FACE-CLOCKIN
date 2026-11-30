@@ -11,6 +11,7 @@ const files = ["src/index.js", "src/clock.js", "src/crypto.js", "src/db.js", "sr
 const secretFile = readFileSync(new URL("../.dev.vars", import.meta.url), "utf8");
 const sessionSecret = secretFile.match(/^SESSION_SECRET=(.*)$/m)?.[1];
 const smtpPassword = secretFile.match(/^SMTP_PASSWORD=(.*)$/m)?.[1];
+const paystackSecret = secretFile.match(/^PAYSTACK_SECRET_KEY=(.*)$/m)?.[1];
 if (!sessionSecret || !smtpPassword) {
   console.error("SESSION_SECRET and SMTP_PASSWORD are required in .dev.vars");
   process.exit(1);
@@ -25,6 +26,7 @@ const metadata = {
     { type: "secret_text", name: "SMTP_USER", text: "info@redface.co.za" },
     { type: "secret_text", name: "SMTP_PASSWORD", text: smtpPassword },
     { type: "plain_text", name: "PLATFORM_ADMINS", text: "info@redface.co.za" },
+    ...(paystackSecret ? [{ type: "secret_text", name: "PAYSTACK_SECRET_KEY", text: paystackSecret }] : []),
   ],
 };
 

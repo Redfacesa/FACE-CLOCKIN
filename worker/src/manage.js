@@ -298,7 +298,7 @@ export function reportsPage({ user, report, month, locked = false }) {
   const policy = report.policy;
   return app(user, "Reports", `
     <header class="head"><div><h1>${escapeHtml(month)}</h1><p class="muted">${report.status === "finalised" ? "Finalised estimate. This snapshot is locked and is still not a wage payment." : "Estimated from attendance. It is not legally finalised payroll and no money is transferred."}</p></div>
-      <p class="row"><a class="button" href="/app/reports/export.csv?month=${encodeURIComponent(month)}">Excel</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}">PDF</a></p></header>
+      <p class="row"><a class="button" href="/app/reports/export.html?month=${encodeURIComponent(month)}">Designed report</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}">PDF</a><a class="button quiet" href="/app/reports/export.csv?month=${encodeURIComponent(month)}">Excel</a></p></header>
     <form method="get" action="/app/reports"><label>Month<input type="month" name="month" value="${escapeHtml(month)}"></label><button class="button quiet" type="submit">Open month</button></form>
     <table class="card"><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late</th><th>Absent</th><th>Lunch</th><th>Early</th><th>Estimated net</th></tr></thead>
     <tbody>${report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}m</td><td>${row.absences}</td><td>${row.lunchMinutes}m</td><td>${row.earlyMinutes}m</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("") || "<tr><td>No employees.</td></tr>"}</tbody></table>
@@ -321,13 +321,18 @@ export function reportsPage({ user, report, month, locked = false }) {
 
 export function billingPage({ user, subscription, used }) {
   const plan = PLANS[subscription?.plan] ?? { label: subscription?.plan ?? "Starter", limit: subscription?.employee_limit ?? 25 };
+  const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>R${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
   return app(user, "Billing", `
-    <header class="head"><div><h1>Billing</h1><p class="muted">Red Face (Pty) Ltd licenses this workspace. Launch access is free. Monthly reports and payroll estimates are subscription features and are included for now. Card collection is not connected, and the platform does not pay salaries.</p></div></header>
-    <section class="stats">${stat("Plan", plan.label)}${stat("Employee limit", subscription?.employee_limit ?? plan.limit)}${stat("Active employees", used)}${stat("Access", "Free launch")}</section>
-    <section class="card"><h2>Included on this workspace</h2><p>Monthly attendance reports, Excel and PDF export, overtime estimates, late and absence adjustments, and payroll summaries. These can be limited to a paid plan later without rebuilding the product.</p></section>`);
+    <header class="head"><div><h1>Billing</h1><p class="muted">Red Face (Pty) Ltd licenses this workspace. The platform does not pay salaries. Paystack collects the plan and the NFC cards.</p></div></header>
+    <section class="stats">${stat("Plan", plan.label)}${stat("Employee limit", subscription?.employee_limit ?? plan.limit)}${stat("Active employees", used)}${stat("Monthly plan", "R1,500")}</section>
+    <section class="stations">
+      ${product("plan", "Business plan", "1,500 / month", "Unlimited monthly payments on plan PLN_f7r958mlhdudbhf.")}
+      ${product("card", "NFC access card", "150", "One black access card for an employee.")}
+      ${product("setup", "Card setup", "150", "Writing that employee's credential onto the card.")}
+    </section>`);
 }
 
-export function settingsPage({ user, team, error = "" }) {
+export function settingsPage({ user, team, apiToken = "", error = "" }) {
   return app(user, "Settings", `
     <header class="head"><div><h1>Settings</h1></div></header>
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
@@ -339,7 +344,8 @@ export function settingsPage({ user, team, error = "" }) {
       <label>Default start<input name="defaultStart" value="${escapeHtml(user.default_start ?? "08:00")}"></label>
       <button class="button" type="submit">Save company</button>
     </form>
-    <h2>Management users</h2>
+    <h2>Connect an external system</h2>
+    <section class="card"><p class="muted">Send this token as Authorization: Bearer. It reads this company's attendance only.</p><p class="mono">${escapeHtml(apiToken)}</p><p class="mono">GET /api/v1/attendance?month=2026-11</p><p class="mono">POST /api/identify</p><p class="mono">POST /api/clock</p></section>
     <table class="card"><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>${team.map((member) => `<tr><td>${escapeHtml(member.full_name)}</td><td>${escapeHtml(member.email)}</td><td>${escapeHtml(member.role)}</td></tr>`).join("")}</tbody></table>
     ${can(user.role, "settings") ? `<form method="post" action="/app/settings/team"><label>Name<input name="fullName" required></label><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="8" required></label>${user.role === "owner" ? `<label>Role<select name="role"><option value="manager">Manager</option><option value="admin">Admin</option></select></label>` : ""}<button class="button" type="submit">Add manager</button></form>` : ""}`);
 }
