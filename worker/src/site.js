@@ -350,29 +350,47 @@ export function adminGate({ sent = false, error = "", email = "info@redface.co.z
   </body></html>`;
 }
 
-export function reviewPage({ applications, documentsByCompany, incidents = [], error = "", email = "info@redface.co.za" } = {}) {
+export function reviewPage({ applications, documentsByCompany, incidents = [], error = "", notice = "", email = "info@redface.co.za" } = {}) {
   const cards = applications.filter((item) => item.status !== "active").map((item) => {
     const docs = documentsByCompany[item.id] ?? [];
+    const verified = Boolean(item.email_verified_at);
+    const idLooksLikeEmail = String(item.owner_id_number || "").includes("@");
+    const submitted = item.created_at ? item.created_at.slice(0, 16).replace("T", " ") : "";
     return `<article class="card"><h3>${escapeHtml(item.name)}</h3>
-      <p>${escapeHtml(item.business_type || "company")} · ${escapeHtml(item.status)} · ${escapeHtml(item.email)} · email ${item.email_verified_at ? "verified" : "not verified"}</p>
+      <p><span class="pill">${escapeHtml(item.business_type || "company")}</span>
+         <span class="pill">${escapeHtml(item.status)}</span>
+         <span class="pill ${verified ? "ok" : "warn"}">${verified ? "email verified" : "email not verified"}</span></p>
+      <p>${escapeHtml(item.email)}${submitted ? ` · submitted ${escapeHtml(submitted)}` : ""}</p>
       <p>${escapeHtml(item.registration_number || "No CIPC number")} · ${escapeHtml(item.address || "")}</p>
-      <p>Owner ${escapeHtml(item.full_name)} · ID ${escapeHtml(item.owner_id_number || "not supplied")} · about ${escapeHtml(item.employee_estimate || "-")} people</p>
+      <p>Owner ${escapeHtml(item.full_name)} · ID ${escapeHtml(item.owner_id_number || "not supplied")}${idLooksLikeEmail ? " <span class=\"warn\">(looks like an email — ask for the SA ID / passport)</span>" : ""} · about ${escapeHtml(item.employee_estimate || "-")} people</p>
+      ${verified ? "" : `<p class="warn">Approve stays locked until the owner verifies email, or you mark it verified after you confirm identity.</p>`}
       <ul>${docs.map((doc) => `<li><a href="/admin/documents/${doc.id}">${escapeHtml(doc.kind)} · ${escapeHtml(doc.filename)}</a></li>`).join("") || "<li>No documents</li>"}</ul>
       <form method="post" action="/admin/companies/${item.id}">
-        <label>Note<textarea name="note"></textarea></label>
-        <div class="review-actions"><button class="btn" name="action" value="approve">Approve</button>
-        <button class="btn quiet" name="action" value="request">Request documents</button>
-        <button class="btn quiet" name="action" value="reject">Reject</button>
-        <button class="btn quiet" name="action" value="suspend">Suspend</button></div>
+        <label>Note<textarea name="note" placeholder="Optional note for the owner"></textarea></label>
+        <div class="review-actions">
+          ${verified ? "" : `<button class="btn quiet" name="action" value="resend_verify">Resend verification</button>
+          <button class="btn quiet" name="action" value="mark_verified">Mark email verified</button>`}
+          <button class="btn" name="action" value="approve"${verified ? "" : " disabled title=\"Verify email first\""}>Approve</button>
+          <button class="btn quiet" name="action" value="request">Request documents</button>
+          <button class="btn quiet" name="action" value="reject">Reject</button>
+          ${item.status === "suspended" ? `<button class="btn quiet" name="action" value="reactivate">Reactivate</button>` : `<button class="btn quiet" name="action" value="suspend">Suspend</button>`}
+        </div>
       </form></article>`;
   }).join("");
   const live = applications.filter((item) => item.status === "active").map((item) => `<li>${escapeHtml(item.name)} <form style="display:inline" method="post" action="/admin/companies/${item.id}"><button name="action" value="suspend">Suspend</button></form></li>`).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Business review</title><style>${publicStyle}</style></head><body>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Business review</title><style>${publicStyle}
+  .pill{display:inline-block;margin:0 6px 6px 0;padding:2px 8px;border:1px solid #c9c2b8;border-radius:999px;font-size:12px}
+  .pill.ok{border-color:#2f6b45;color:#2f6b45}
+  .pill.warn,.warn{color:#8a4b12}
+  .notice{padding:12px 14px;border:1px solid #2f6b45;background:#f3faf5;margin:0 0 18px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  </style></head><body>
     <header class="top"><a class="brand" href="/admin">TRY CLOCK IN REVIEW</a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
     <main>
       <p class="kicker">Platform owner · ${escapeHtml(email)}</p>
       <h1>Business applications</h1>
       <p class="lead">Approvals stay here. Your own company with employees uses Business login and opens /app, not this desk.</p>
+      ${notice ? `<p class="notice">${escapeHtml(notice)}</p>` : ""}
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       <h2>When something breaks</h2>
       <div class="card">${incidents.map((item) => `<p>${escapeHtml(item.created_at.slice(0, 16).replace("T", " "))} · ${escapeHtml(item.status)} · ${escapeHtml(item.path)} · ${escapeHtml(item.message)}</p>`).join("") || "<p>Nothing has broken.</p>"}</div>

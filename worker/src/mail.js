@@ -19,7 +19,7 @@ export async function sendVerificationEmail(env, { to, companyName, link }) {
     "1. Open this link to confirm your email:",
     link,
     "",
-    "2. Then sign in at the business login page.",
+    "2. Then sign in at https://tryclockin.co.za/login",
     "3. Wait for Red Face to approve the business before employees can clock in.",
     "",
     "This link only verifies your email. It does not open the workspace by itself.",
@@ -134,9 +134,13 @@ async function smtpSend({ user, password, from, to, subject, text }) {
     await command(`MAIL FROM:<${user}>`);
     await command(`RCPT TO:<${to}>`);
     await command("DATA");
+    const messageId = `<${crypto.randomUUID()}@redface.co.za>`;
     const body = [
       `From: ${from}`,
       `To: ${to}`,
+      `Reply-To: ${user}`,
+      `Message-ID: ${messageId}`,
+      `Date: ${new Date().toUTCString()}`,
       `Subject: ${subject}`,
       "MIME-Version: 1.0",
       "Content-Type: text/plain; charset=utf-8",

@@ -785,6 +785,35 @@ export async function listIncidents(db) {
   return rows.results ?? [];
 }
 
+export async function ownerForCompany(db, companyId) {
+  return db
+    .prepare(
+      `SELECT company_users.id, company_users.email, company_users.full_name, company_users.email_verified_at, company_users.activated_at,
+              companies.name AS company_name, companies.status AS company_status
+       FROM company_users
+       JOIN companies ON companies.id = company_users.company_id
+       WHERE company_users.company_id = ? AND company_users.role = 'owner'`,
+    )
+    .bind(companyId)
+    .first();
+}
+
+export async function markOwnerEmailVerified(db, companyId, actorEmail, note) {
+  const owner = await ownerForCompany(db, companyId);
+  if (!owner) throw httpError("That business was not found.", 404, "company_missing");
+  const now = new Date().toISOString();
+  const statements = [
+    db.prepare(
+      "INSERT INTO verification_events (id, company_id, actor_email, action, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(crypto.randomUUID(), companyId, actorEmail, "mark_verified", blank(note) || "Marked verified by platform admin", now),
+  ];
+  if (!owner.email_verified_at) {
+    statements.unshift(db.prepare("UPDATE company_users SET email_verified_at = ? WHERE id = ?").bind(now, owner.id));
+  }
+  await db.batch(statements);
+  return owner;
+}
+
 export async function reviewCompany(db, companyId, action, actorEmail, note) {
   const company = await db.prepare("SELECT id, status FROM companies WHERE id = ?").bind(companyId).first();
   if (!company) throw httpError("That business was not found.", 404, "company_missing");
@@ -793,7 +822,9 @@ export async function reviewCompany(db, companyId, action, actorEmail, note) {
   if (!status) throw httpError("Choose a review action.", 400, "review_action");
   if (action === "approve" || action === "reactivate") {
     const owner = await db.prepare("SELECT email_verified_at FROM company_users WHERE company_id = ? AND role = 'owner'").bind(companyId).first();
-    if (!owner?.email_verified_at) throw httpError("The owner must verify their email before the workspace opens.", 409, "email_unverified");
+    if (!owner?.email_verified_at) {
+      throw httpError("Owner email is not verified. Resend the link or mark it verified first, then approve.", 409, "email_unverified");
+    }
   }
   const now = new Date().toISOString();
   const statements = [

@@ -61,6 +61,8 @@ import {
   listEmployees,
   listLeave,
   markEmailVerified,
+  markOwnerEmailVerified,
+  ownerForCompany,
   pendingOwner,
   listApplications,
   listBusinessDocuments,
@@ -281,16 +283,55 @@ async function platformReview(request, env, url) {
   const reviewMatch = url.pathname.match(/^\/admin\/companies\/([^/]+)$/);
   if (reviewMatch && request.method === "POST") {
     const form = await request.formData();
+    const action = String(form.get("action") ?? "");
+    const note = form.get("note");
     try {
-      await reviewCompany(env.DB, reviewMatch[1], String(form.get("action") ?? ""), admin.email || ownerEmail, form.get("note"));
+      if (action === "resend_verify") {
+        const owner = await ownerForCompany(env.DB, reviewMatch[1]);
+        if (!owner) throw httpError("That business was not found.", 404, "company_missing");
+        if (owner.email_verified_at) {
+          return redirect("/admin?notice=" + encodeURIComponent("Email is already verified."));
+        }
+        const token = await issueVerification(env.DB, owner.id, reviewMatch[1]);
+        await sendVerificationEmail(env, {
+          to: owner.email,
+          companyName: owner.company_name,
+          link: `${url.origin}/verify/${token}`,
+        });
+        await env.DB.prepare(
+          "INSERT INTO verification_events (id, company_id, actor_email, action, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ).bind(crypto.randomUUID(), reviewMatch[1], admin.email || ownerEmail, "resend_verify", note ? String(note).slice(0, 200) : null, new Date().toISOString()).run();
+        return redirect("/admin?notice=" + encodeURIComponent(`Verification email sent to ${owner.email}. Ask them to check inbox and spam.`));
+      }
+      if (action === "mark_verified") {
+        const owner = await markOwnerEmailVerified(env.DB, reviewMatch[1], admin.email || ownerEmail, note);
+        return redirect("/admin?notice=" + encodeURIComponent(`Marked ${owner.email} as verified. You can approve now.`));
+      }
+      await reviewCompany(env.DB, reviewMatch[1], action, admin.email || ownerEmail, note);
       return redirect("/admin");
     } catch (error) {
+      try {
+        await recordIncident(env.DB, { path: url.pathname, status: error.status || 500, code: error.code || "review_failed", message: error.message });
+      } catch { /* ignore incident write failures */ }
       const applications = await listApplications(env.DB);
-      return html(reviewPage({ applications, documentsByCompany: await documentsFor(env, applications), email: admin.email || ownerEmail, error: error.message || "The review could not be saved." }), error.status || 400);
+      return html(reviewPage({
+        applications,
+        documentsByCompany: await documentsFor(env, applications),
+        incidents: await listIncidents(env.DB),
+        email: admin.email || ownerEmail,
+        error: error.message || "The review could not be saved.",
+      }), error.status || 400);
     }
   }
   const applications = await listApplications(env.DB);
-  return html(reviewPage({ applications, documentsByCompany: await documentsFor(env, applications), incidents: await listIncidents(env.DB), email: admin.email || ownerEmail }));
+  const notice = url.searchParams.get("notice") || "";
+  return html(reviewPage({
+    applications,
+    documentsByCompany: await documentsFor(env, applications),
+    incidents: await listIncidents(env.DB),
+    email: admin.email || ownerEmail,
+    notice,
+  }));
 }
 
 async function platformOwner(request, env) {
