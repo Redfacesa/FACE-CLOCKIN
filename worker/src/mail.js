@@ -12,22 +12,28 @@ export async function sendVerificationEmail(env, { to, companyName, link }) {
     throw error;
   }
   const text = [
-    `Confirm the email address for ${companyName}.`,
+    `Hello,`,
     "",
-    "Verification link:",
+    `Please verify the email for ${companyName} on Try Clock In.`,
+    "",
+    "1. Open this link to confirm your email:",
     link,
     "",
-    "Opening the link confirms this email address. It does not open the workspace.",
-    "Sign in after that to see the application status. Employee clocking stays off until Try Clock In approves the business.",
+    "2. Then sign in at the business login page.",
+    "3. Wait for Red Face to approve the business before employees can clock in.",
+    "",
+    "This link only verifies your email. It does not open the workspace by itself.",
+    "If you did not register this business, ignore this message.",
     "",
     "Red Face (Pty) Ltd",
+    "info@redface.co.za",
   ].join("\r\n");
   await smtpSend({
     user,
     password,
-    from: `Red Face Workforce <${user}>`,
+    from: `Try Clock In <${user}>`,
     to,
-    subject: "Verify your Red Face Workforce email",
+    subject: `Verify your email for ${companyName}`,
     text,
   });
 }

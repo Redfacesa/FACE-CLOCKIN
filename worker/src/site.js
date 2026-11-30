@@ -214,14 +214,21 @@ export function landingPage() {
 export function signupPage({ error = "", values = {} } = {}) {
   const industries = INDUSTRIES.map((industry) => `<option ${values.industry === industry ? "selected" : ""}>${escapeHtml(industry)}</option>`).join("");
   const sole = values.businessType === "sole";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Register your business</title><style>${publicStyle}</style></head><body>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Register your business</title><style>${publicStyle}
+    .review-box { margin:22px 0; padding:22px; border-radius:24px; border:1px solid var(--line); background:var(--panel); }
+    .review-box dl { display:grid; grid-template-columns:140px 1fr; gap:10px 16px; margin:0; }
+    .review-box dt { color:var(--muted); } .review-box dd { margin:0; }
+    .step-note { color:var(--muted); font-size:14px; }
+  </style></head><body>
     <header class="top"><a class="brand" href="/">TRY CLOCK IN</a><nav><a class="btn quiet" href="/login">Business login</a></nav></header>
     <main>
       <p class="kicker">Business verification</p>
       <h1>Register your business</h1>
-      <p class="lead">Only the owner, or a person with authority to represent the business, can open a workspace. Employees are added after approval. Clocking stays off until the documents are reviewed.</p>
+      <p class="lead">Only the owner, or a person with authority to represent the business, can open a workspace. You will pause to review everything before we email a verification link.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-      <form method="post" action="/signup" enctype="multipart/form-data">
+      <form id="signup-form" method="post" action="/signup" enctype="multipart/form-data">
+        <section id="signup-edit">
+        <p class="step-note">Step 1 of 2 · Fill in the details</p>
         <h2>Business</h2>
         <label>Registered or legal name<input name="companyName" required value="${escapeHtml(values.companyName ?? "")}"></label>
         <label>Trading name<input name="tradingName" value="${escapeHtml(values.tradingName ?? "")}"></label>
@@ -249,10 +256,56 @@ export function signupPage({ error = "", values = {} } = {}) {
           <label><input type="radio" name="plan" value="business" ${values.plan === "business" ? "checked" : ""}> R1,500 per month, for companies with more than 5 employees</label>
         </fieldset>
         <label><input type="checkbox" name="terms" value="on" required> I am the owner or I have authority to register this business. I accept that employee face templates are used only for attendance, with notice, and that a tag or PIN is available.</label>
-        <button class="btn" type="submit">Submit for verification</button>
+        <p><button class="btn" type="button" id="signup-review-btn">Review before sending</button></p>
+        </section>
+        <section id="signup-review" class="review-box" hidden>
+          <p class="step-note">Step 2 of 2 · Pause and check</p>
+          <h2>Review your application</h2>
+          <p class="lead">Fix anything that looks wrong before we email the verification link to the owner address.</p>
+          <dl id="signup-review-list"></dl>
+          <p class="actions"><button class="btn quiet" type="button" id="signup-edit-btn">Go back and fix</button> <button class="btn" type="submit">Confirm and send verification email</button></p>
+        </section>
       </form>
     </main>
     <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
+    <script>
+      const form = document.querySelector("#signup-form");
+      const edit = document.querySelector("#signup-edit");
+      const review = document.querySelector("#signup-review");
+      const list = document.querySelector("#signup-review-list");
+      const val = (name) => form.elements[name]?.value?.trim?.() || "";
+      const fileName = (name) => form.elements[name]?.files?.[0]?.name || "Not attached";
+      document.querySelector("#signup-review-btn").onclick = () => {
+        if (!form.reportValidity()) return;
+        const type = val("businessType") === "sole" ? "Sole proprietor" : "CIPC company";
+        const plan = val("plan") === "business" ? "Business plan" : "Free plan";
+        list.innerHTML = [
+          ["Business", val("companyName")],
+          ["Trading name", val("tradingName") || "—"],
+          ["Type", type],
+          ["Registration", val("registrationNumber") || "—"],
+          ["Industry", val("industry")],
+          ["Address", val("address")],
+          ["Phone", val("phone")],
+          ["Employees", val("employeeEstimate") || "—"],
+          ["Owner", val("ownerName")],
+          ["ID / passport", val("ownerId")],
+          ["Email for verification", val("email")],
+          ["Plan", plan],
+          ["Main document", fileName("registration")],
+          ["Address proof", fileName("addressProof")],
+          ["Authority proof", fileName("authority")],
+        ].map(([k,v]) => "<dt>"+k+"</dt><dd>"+String(v).replace(/[<>&]/g, (c)=>({ '<':'&lt;','>':'&gt;','&':'&amp;' }[c]))+"</dd>").join("");
+        edit.hidden = true;
+        review.hidden = false;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+      document.querySelector("#signup-edit-btn").onclick = () => {
+        review.hidden = true;
+        edit.hidden = false;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    </script>
   </body></html>`;
 }
 

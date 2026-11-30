@@ -57,15 +57,38 @@ export function loginPage({ error = "" } = {}) {
     <main class="gate">
       <p class="mark">REDFACE</p>
       <h1>Company sign in</h1>
-      <p class="lead">This opens your business workspace for employees, stations, and attendance. Platform approvals use a separate admin link.</p>
+      <p class="lead">This opens your business workspace for employees, stations, and attendance. Pause to check the email before you enter.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-      <form method="post" action="/login">
-        <label>Email<input name="email" type="email" required></label>
-        <label>Password<input name="password" type="password" required></label>
-        <button class="button" type="submit">Enter workspace</button>
+      <form id="login-form" method="post" action="/login">
+        <section id="login-edit">
+          <label>Email<input name="email" type="email" required></label>
+          <label>Password<input name="password" type="password" required></label>
+          <button class="button" type="button" id="login-review-btn">Review before sign in</button>
+        </section>
+        <section id="login-review" hidden>
+          <p class="lead">You are about to open the workspace as:</p>
+          <p><strong id="login-review-email"></strong></p>
+          <p class="muted">If that email is wrong, go back and fix it before continuing.</p>
+          <p class="row"><button class="button quiet" type="button" id="login-edit-btn">Go back and fix</button> <button class="button" type="submit">Confirm and enter workspace</button></p>
+        </section>
       </form>
       <p class="sub" style="margin-top:18px"><a href="/admin">Platform admin / approvals</a></p>
-    </main>`);
+    </main>
+    <script>
+      const form = document.querySelector("#login-form");
+      const edit = document.querySelector("#login-edit");
+      const review = document.querySelector("#login-review");
+      document.querySelector("#login-review-btn").onclick = () => {
+        if (!form.reportValidity()) return;
+        document.querySelector("#login-review-email").textContent = form.email.value.trim();
+        edit.hidden = true;
+        review.hidden = false;
+      };
+      document.querySelector("#login-edit-btn").onclick = () => {
+        review.hidden = true;
+        edit.hidden = false;
+      };
+    </script>`);
 }
 
 export function pendingPage({ email, warning = "" }) {
@@ -73,7 +96,13 @@ export function pendingPage({ email, warning = "" }) {
     <main class="gate">
       <p class="mark">REDFACE</p>
       <h1>Check your email</h1>
-      <p class="lead">We sent a verification link to ${escapeHtml(email)}. Confirm the address, then sign in. You will see the application status. Employee clocking stays off until Try Clock In approves the business.</p>
+      <p class="lead">We sent a verification link from info@redface.co.za to <strong>${escapeHtml(email)}</strong>.</p>
+      <ol class="lead" style="padding-left:1.2em">
+        <li>Open the email and tap the verification link.</li>
+        <li>Sign in with that same email.</li>
+        <li>Wait for Red Face approval before employees can clock in.</li>
+      </ol>
+      <p class="muted">Check spam if it is not in your inbox within a minute.</p>
       ${warning ? `<p class="error">${escapeHtml(warning)}</p>` : ""}
       <form method="post" action="/signup/resend"><input type="hidden" name="email" value="${escapeHtml(email)}"><button class="button quiet" type="submit">Send the email again</button></form>
     </main>`);
@@ -392,6 +421,7 @@ function shell(title, body) {
     .button, button.button { background:linear-gradient(180deg,#ff3144,#9f1224); color:white; border:0; border-radius:16px; padding:12px 18px; font:inherit; text-decoration:none; display:inline-block; box-shadow:0 0 18px rgba(255,42,58,.35); }
     .quiet { background:transparent; border:1px solid rgba(255,42,58,.4); box-shadow:none; } button.text { background:none; border:0; color:var(--muted); padding:16px 0; font:inherit; box-shadow:none; }
     .gate { max-width:560px; margin:0 auto; padding:72px 22px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    [hidden] { display:none !important; }
     .plans { display:grid; gap:8px; } .choice { display:flex; gap:10px; align-items:center; } .mono { font-family: ui-monospace, monospace; word-break:break-all; }
     .preview { width:100%; height:640px; border:1px solid var(--line); border-radius:22px; background:#0d0d0d; }
     fieldset { border:1px solid var(--line); border-radius:16px; padding:16px; } .legal { color:var(--muted); font-size:12px; padding:8px 28px 28px; }
