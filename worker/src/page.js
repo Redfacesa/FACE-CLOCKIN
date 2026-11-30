@@ -61,6 +61,7 @@ export function kioskPage(code) {
       <p class="muted" id="online">Station online</p>
       <section id="pick-intent">
         <p>Are you clocking in or clocking out?</p>
+        <p class="muted">One person at a time. After each punch the station resets for the next employee.</p>
         <div class="intent">
           <button class="primary" id="pick-in" type="button"><strong>Clock in</strong><span>Start your shift</span></button>
           <button id="pick-out" type="button"><strong>Clock out</strong><span>End your shift</span></button>
@@ -98,8 +99,31 @@ export function kioskPage(code) {
     const brandLine = document.querySelector(".brand strong");
 
     const facePanel = document.querySelector("#face-panel");
+    let idleTimer = null;
+    let successTimer = null;
+    let nfcAbort = null;
+    function clearIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
+    function clearSuccessTimer() { if (successTimer) { clearTimeout(successTimer); successTimer = null; } }
+    function armIdle(ms) {
+      clearIdle();
+      idleTimer = setTimeout(() => readyForNext(), ms || 45000);
+    }
     function resetRecognition() { flow.innerHTML = ""; flow.classList.add("hidden"); }
-    function showHome() {
+    function stopAllReaders() {
+      stopQr();
+      try { window.__stopFace?.(); } catch (_) {}
+      if (nfcAbort) { try { nfcAbort.abort(); } catch (_) {} nfcAbort = null; }
+      const start = document.querySelector("#face-start");
+      if (start) start.hidden = false;
+      const result = document.querySelector("#face-result");
+      if (result) result.hidden = true;
+      const welcome = document.querySelector("#face-welcome");
+      if (welcome) welcome.textContent = "";
+    }
+    function readyForNext() {
+      clearIdle();
+      clearSuccessTimer();
+      stopAllReaders();
       resetRecognition();
       facePanel.classList.add("hidden");
       home.classList.remove("hidden");
@@ -107,8 +131,10 @@ export function kioskPage(code) {
       window.faceIntent = null;
       pickIntent.classList.remove("hidden");
       pickMethod.classList.add("hidden");
+      document.querySelector("#home-error").textContent = "";
       if (brandLine) brandLine.innerHTML = 'TRY <em>CLOCK IN</em>';
     }
+    function showHome() { readyForNext(); }
     function showMethods(intent) {
       state.intent = intent;
       window.faceIntent = intent;
@@ -118,15 +144,24 @@ export function kioskPage(code) {
       intentLabel.textContent = leaving ? "Choose how to clock out" : "Choose how to clock in";
       if (brandLine) brandLine.innerHTML = leaving ? 'TRY <em>CLOCK OUT</em>' : 'TRY <em>CLOCK IN</em>';
       document.querySelector("#home-error").textContent = "";
+      armIdle(45000);
     }
-    function showFlow(html) { home.classList.add("hidden"); facePanel.classList.add("hidden"); flow.classList.remove("hidden"); flow.innerHTML = html; }
+    function showFlow(html) {
+      clearIdle();
+      home.classList.add("hidden");
+      facePanel.classList.add("hidden");
+      flow.classList.remove("hidden");
+      flow.innerHTML = html;
+    }
     function showFaceFailure(message) {
       const text = String(message || "Face not recognised.").replace(/[<>]/g, "");
-      showFlow('<p class="muted">Recognition failed</p><h1>' + text + '</h1><p>Please try again or use another clocking method.</p><div class="actions"><button type="button" id="fail-nfc"><strong>NFC</strong><span>Tap a registered card</span></button><button type="button" id="fail-qr"><strong>QR pass</strong><span>Scan, then PIN</span></button><button type="button" id="fail-pin"><strong>PIN</strong><span>Number and personal PIN</span></button></div><p><button class="primary" type="button" id="fail-face">Try face again</button></p>');
+      showFlow('<p class="muted">Recognition failed</p><h1>' + text + '</h1><p>Please try again or use another clocking method.</p><div class="actions"><button type="button" id="fail-nfc"><strong>NFC</strong><span>Tap a registered card</span></button><button type="button" id="fail-qr"><strong>QR pass</strong><span>Scan, then PIN</span></button><button type="button" id="fail-pin"><strong>PIN</strong><span>Number and personal PIN</span></button></div><p><button class="primary" type="button" id="fail-face">Try face again</button> <button class="text" type="button" id="fail-home">Next person</button></p>');
       document.querySelector("#fail-qr").onclick = startQr;
       document.querySelector("#fail-nfc").onclick = startNfc;
       document.querySelector("#fail-pin").onclick = startPin;
       document.querySelector("#fail-face").onclick = startFace;
+      document.querySelector("#fail-home").onclick = readyForNext;
+      armIdle(20000);
     }
 
     async function api(path, body) {
@@ -152,8 +187,9 @@ export function kioskPage(code) {
         const action = chosenAction(identified.suggestedAction);
         try { render(await api("/api/clock", { ...proofBody(proof), action })); }
         catch (error) {
-          showFlow('<h1>' + String(error.message || "Could not record attendance.").replace(/[<>]/g, "") + '</h1><p><button class="primary" id="back" type="button">Back</button></p>');
-          document.querySelector("#back").onclick = showHome;
+          showFlow('<h1>' + String(error.message || "Could not record attendance.").replace(/[<>]/g, "") + '</h1><p><button class="primary" id="back" type="button">Next person</button></p>');
+          document.querySelector("#back").onclick = readyForNext;
+          armIdle(8000);
         }
       };
     }
@@ -163,22 +199,27 @@ export function kioskPage(code) {
     }
 
     function render(result) {
+      stopAllReaders();
       const leaving = result.eventType === "CLOCK_OUT";
       const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ").replace(/[<>]/g, "");
       const headline = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
       const detail = leaving ? "Clock-out successful" : "Clock-in successful";
-      showFlow('<div class="success-card"><div class="success-tick" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 25.5 L20.5 34 L36 15.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1></div><p><button class="primary" id="done" type="button">Done</button></p>');
-      document.querySelector("#done").onclick = showHome;
-      setTimeout(() => { if (document.querySelector("#done")) showHome(); }, 4200);
+      showFlow('<div class="success-card"><div class="success-tick" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 25.5 L20.5 34 L36 15.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1><p class="muted" style="margin-top:12px">Ready for the next person</p></div><p><button class="primary" id="done" type="button">Next person</button></p>');
+      document.querySelector("#done").onclick = readyForNext;
+      clearSuccessTimer();
+      successTimer = setTimeout(() => readyForNext(), 2400);
     }
 
     async function startNfc() {
+      stopAllReaders();
       showFlow('<h1>Tap NFC card</h1><p id="nfc-state">Hold the card on the reader.</p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
-      document.querySelector("#back").onclick = showHome;
+      document.querySelector("#back").onclick = readyForNext;
+      armIdle(45000);
       if (!("NDEFReader" in window)) { document.querySelector("#nfc-state").textContent = "This station has no NFC reader."; return; }
       try {
+        nfcAbort = new AbortController();
         const reader = new NDEFReader();
-        await reader.scan();
+        await reader.scan({ signal: nfcAbort.signal });
         reader.onreading = async (event) => {
           const record = [...event.message.records].find((item) => item.recordType === "url" || item.recordType === "text");
           let token = "";
@@ -186,15 +227,22 @@ export function kioskPage(code) {
           if (record && record.recordType === "text") token = new TextDecoder(record.encoding || "utf-8").decode(record.data);
           token = token || event.serialNumber || "";
           try { await present({ method: "nfc", token, cardUid: token })(); }
-          catch (error) { document.querySelector("#err").textContent = error.message; }
+          catch (error) { if (document.querySelector("#err")) document.querySelector("#err").textContent = error.message; }
         };
-      } catch (error) { document.querySelector("#err").textContent = error.message; }
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        if (document.querySelector("#err")) document.querySelector("#err").textContent = error.message;
+      }
     }
 
     function askQrPin(token, name) {
+      stopQr();
       const safe = String(name || "there").replace(/[<>]/g, "");
-      showFlow('<p class="muted">QR identified</p><h1>' + safe + '</h1><p>The pass only identifies them. Enter their PIN to record attendance.</p><form id="qr-pin"><label>PIN<input name="pin" inputmode="numeric" required minlength="4" maxlength="6"></label><p><button class="primary" type="submit">Confirm punch</button> <button id="back" type="button">Back</button></p><p class="error" id="err"></p></form>');
-      document.querySelector("#back").onclick = () => { stopQr(); showHome(); };
+      showFlow('<p class="muted">QR identified</p><h1>' + safe + '</h1><p>The pass only identifies them. Enter their PIN to record attendance.</p><form id="qr-pin"><label>PIN<input name="pin" inputmode="numeric" autocomplete="one-time-code" required minlength="4" maxlength="6"></label><p><button class="primary" type="submit">Confirm punch</button> <button id="back" type="button">Back</button></p><p class="error" id="err"></p></form>');
+      document.querySelector("#back").onclick = readyForNext;
+      armIdle(45000);
+      const pinInput = document.querySelector("#qr-pin input[name=pin]");
+      if (pinInput) pinInput.focus();
       document.querySelector("#qr-pin").onsubmit = async (event) => {
         event.preventDefault();
         const pin = new FormData(event.target).get("pin");
@@ -209,34 +257,58 @@ export function kioskPage(code) {
     function stopQr() {
       if (qrStream) qrStream.getTracks().forEach((track) => track.stop());
       qrStream = null;
+      const cam = document.querySelector("#qr-cam");
+      if (cam) cam.srcObject = null;
+    }
+
+    async function openQrCamera() {
+      const attempts = [
+        { facingMode: { ideal: "environment" } },
+        { facingMode: "user" },
+        true,
+      ];
+      let lastError = null;
+      for (const video of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({ video, audio: false });
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError || new Error("Camera unavailable for QR.");
     }
 
     async function startQr() {
-      stopQr();
-      showFlow('<p class="muted">QR pass</p><h1>Scan the employee pass</h1><p>Hold the personal QR in front of this camera. A screenshot still needs that employee’s PIN.</p><video class="qr-cam" id="qr-cam" autoplay muted playsinline></video><p id="qr-state"></p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
-      document.querySelector("#back").onclick = () => { stopQr(); showHome(); };
+      stopAllReaders();
+      showFlow('<p class="muted">QR pass</p><h1>Scan the employee pass</h1><p>Hold the personal QR in front of this camera. After the scan, enter that employee’s PIN.</p><video class="qr-cam" id="qr-cam" autoplay muted playsinline></video><p id="qr-state">Looking for a QR code…</p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
+      document.querySelector("#back").onclick = readyForNext;
+      armIdle(60000);
       const stateNode = document.querySelector("#qr-state");
       if (!("BarcodeDetector" in window)) {
         stateNode.textContent = "This browser cannot scan a QR code. Use Face, NFC, or PIN on this device.";
         return;
       }
       try {
-        qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        qrStream = await openQrCamera();
         const video = document.querySelector("#qr-cam");
         video.srcObject = qrStream;
+        await video.play();
         const detector = new BarcodeDetector({ formats: ["qr_code"] });
         let busy = false;
         const loop = async () => {
           if (!qrStream || busy) return;
           busy = true;
           try {
-            const codes = await detector.detect(video);
-            const raw = codes[0]?.rawValue || "";
-            if (raw) {
-              stopQr();
-              const identified = await api("/api/identify", { method: "qr", stationId: state.station.id, token: raw });
-              askQrPin(raw, identified.employee.firstName);
-              return;
+            if (video.readyState >= 2) {
+              const codes = await detector.detect(video);
+              const raw = codes[0]?.rawValue || "";
+              if (raw) {
+                stopQr();
+                stateNode.textContent = "Pass found. Checking…";
+                const identified = await api("/api/identify", { method: "qr", stationId: state.station.id, token: raw });
+                askQrPin(raw, identified.employee.firstName);
+                return;
+              }
             }
           } catch (error) {
             if (document.querySelector("#err")) document.querySelector("#err").textContent = error.message;
@@ -244,23 +316,32 @@ export function kioskPage(code) {
           busy = false;
           if (qrStream) requestAnimationFrame(loop);
         };
-        video.onloadedmetadata = () => loop();
+        if (video.readyState >= 1) loop();
+        else video.onloadedmetadata = () => loop();
       } catch (error) {
-        stateNode.textContent = error.message;
+        stateNode.textContent = error.message || "Camera unavailable for QR.";
       }
     }
 
     function startFace() {
+      clearIdle();
+      stopAllReaders();
       resetRecognition();
       home.classList.add("hidden");
       facePanel.classList.remove("hidden");
+      armIdle(60000);
       const start = document.querySelector("#face-start");
-      if (start && !start.hidden) start.click();
+      if (start) {
+        start.hidden = false;
+        start.click();
+      }
     }
 
     function startPin() {
-      showFlow('<h1>PIN</h1><form id="pin-form"><label>Employee number<input name="employeeNumber" required></label><label>PIN<input name="pin" inputmode="numeric" required></label><p><button class="primary" type="submit">Verify</button> <button id="back" type="button">Back</button></p><p class="error" id="err"></p></form>');
-      document.querySelector("#back").onclick = showHome;
+      stopAllReaders();
+      showFlow('<h1>PIN</h1><form id="pin-form"><label>Employee number<input name="employeeNumber" autocomplete="off" required></label><label>PIN<input name="pin" inputmode="numeric" autocomplete="one-time-code" required></label><p><button class="primary" type="submit">Verify</button> <button id="back" type="button">Back</button></p><p class="error" id="err"></p></form>');
+      document.querySelector("#back").onclick = readyForNext;
+      armIdle(45000);
       document.querySelector("#pin-form").onsubmit = async (event) => {
         event.preventDefault();
         const data = new FormData(event.target);
@@ -289,8 +370,16 @@ export function kioskPage(code) {
         }
       }).catch(() => {});
       window.faceRequest = () => ({ stationId: state.station.id, action: state.intent || undefined });
-      window.onFaceAttemptStart = () => { resetRecognition(); home.classList.add("hidden"); facePanel.classList.remove("hidden"); };
-      window.onFaceRejected = () => {};
+      window.onFaceAttemptStart = () => {
+        clearIdle();
+        resetRecognition();
+        home.classList.add("hidden");
+        facePanel.classList.remove("hidden");
+        armIdle(60000);
+      };
+      window.onFaceRejected = (error) => {
+        showFaceFailure(error?.message || "Face not recognised.");
+      };
       window.onFaceIdentified = async (payload, descriptor) => {
         if (!payload?.employee?.firstName) throw new Error("Face not recognised.");
         const action = chosenAction(payload.suggestedAction);
@@ -306,13 +395,15 @@ export function kioskPage(code) {
         const leaving = result.eventType === "CLOCK_OUT";
         const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
         const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
-        setTimeout(() => showHome(), 1800);
+        clearIdle();
+        clearSuccessTimer();
+        successTimer = setTimeout(() => readyForNext(), 2200);
         return greeting;
       };
-      document.querySelector("#face-back").onclick = () => { window.__stopFace?.(); showHome(); };
+      document.querySelector("#face-back").onclick = () => readyForNext();
       document.querySelector("#pick-in").onclick = () => showMethods("CLOCK_IN");
       document.querySelector("#pick-out").onclick = () => showMethods("CLOCK_OUT");
-      document.querySelector("#intent-back").onclick = showHome;
+      document.querySelector("#intent-back").onclick = readyForNext;
       document.querySelector("#nfc").onclick = startNfc;
       document.querySelector("#qr").onclick = () => startQr().catch((error) => { document.querySelector("#home-error").textContent = error.message; });
       document.querySelector("#face").onclick = startFace;

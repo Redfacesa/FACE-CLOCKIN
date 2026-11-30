@@ -3,12 +3,11 @@ import { minutesInZone, zonedNow } from "./clock.js";
 import { DEFAULT_POLICY, estimateMonth, monthDates } from "./payroll.js";
 import { hashSecret, lookupKey, randomToken, verifySecret } from "./crypto.js";
 import { httpError } from "./db.js";
+import { isComplimentaryEmail, PRICING } from "./pricing.js";
 
 export const INDUSTRIES = ["Restaurant", "Hotel", "Construction", "Retail", "Security", "Factory", "Office", "Cleaning", "Other"];
 export const PLANS = {
-  free: { label: "Free", limit: 5 },
-  starter: { label: "Starter", limit: 25 },
-  growth: { label: "Growth", limit: 100 },
+  free: { label: "Complimentary", limit: 500 },
   business: { label: "Business", limit: 500 },
 };
 export const NOTICE_VERSION = "2026-11-workforce-v1";
@@ -20,7 +19,8 @@ export async function currentUser(db, session) {
     .prepare(
       `SELECT company_users.id, company_users.company_id, company_users.full_name, company_users.role, company_users.email,
               companies.name AS company_name, companies.timezone, companies.default_start, companies.address, companies.contact_phone,
-              companies.status AS company_status, companies.review_note, companies.business_type
+              companies.contact_email, companies.status AS company_status, companies.review_note, companies.business_type,
+              companies.paid_at, companies.payment_reference
        FROM company_users
        JOIN companies ON companies.id = company_users.company_id
        WHERE company_users.id = ? AND company_users.company_id = ?
@@ -45,19 +45,21 @@ export async function registerCompany(db, input) {
   const registrationNumber = blank(input.registrationNumber);
   if (businessType === "cipc" && !registrationNumber) throw httpError("Enter the CIPC registration number, or choose sole proprietor.", 400, "registration_required");
   if (input.terms !== "on") throw httpError("Accept the terms before submitting the business.", 400, "terms_required");
-  const plan = "free";
+  const complimentary = isComplimentaryEmail(email);
+  const plan = complimentary ? "free" : "business";
   const companyId = crypto.randomUUID();
   const userId = crypto.randomUUID();
   const stationId = crypto.randomUUID();
   const subscriptionId = crypto.randomUUID();
   const now = new Date().toISOString();
+  const paidAt = complimentary ? now : null;
   const code = randomToken().slice(0, 12);
   const passwordHash = await hashSecret(input.password, userId);
   await db.batch([
     db.prepare(
       `INSERT INTO companies
-       (id, name, trading_name, business_type, registration_number, industry, address, contact_email, contact_phone, timezone, status, employee_estimate, owner_id_number, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+       (id, name, trading_name, business_type, registration_number, industry, address, contact_email, contact_phone, timezone, status, employee_estimate, owner_id_number, created_at, paid_at, payment_reference)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
     ).bind(
       companyId,
       companyName,
@@ -72,6 +74,8 @@ export async function registerCompany(db, input) {
       Number(input.employeeEstimate) || null,
       blank(input.ownerId),
       now,
+      paidAt,
+      complimentary ? "redface-complimentary" : null,
     ),
     db.prepare("INSERT INTO businesses (id, name, timezone) VALUES (?, ?, ?)").bind(companyId, companyName, timezone),
     db.prepare(
@@ -80,14 +84,14 @@ export async function registerCompany(db, input) {
     ).bind(userId, companyId, email, passwordHash, ownerName, now),
     db.prepare(
       `INSERT INTO stations (id, business_id, company_id, name, status, public_code, location, methods)
-       VALUES (?, ?, ?, 'Station 01 – Main Entrance', 'online', ?, 'Main entrance', 'nfc,qr,pin,face')`,
+       VALUES (?, ?, ?, 'Station 01 - Main Entrance', 'online', ?, 'Main entrance', 'nfc,qr,pin,face')`,
     ).bind(stationId, companyId, companyId, code),
     db.prepare(
       `INSERT INTO subscriptions (id, company_id, plan, status, started_at, employee_limit, features)
-       VALUES (?, ?, ?, 'active', ?, ?, 'reports,payroll')`,
-    ).bind(subscriptionId, companyId, plan, now, PLANS[plan].limit),
+       VALUES (?, ?, ?, ?, ?, ?, 'reports,payroll')`,
+    ).bind(subscriptionId, companyId, plan, complimentary ? "active" : "pending", now, PLANS.business.limit),
   ]);
-  return { uid: userId, companyId, role: "owner", name: ownerName, code };
+  return { uid: userId, companyId, role: "owner", name: ownerName, code, complimentary };
 }
 
 export async function authenticate(db, email, password) {
@@ -168,12 +172,9 @@ export async function createEmployee(db, companyId, input) {
   const employeeNumber = (typedNumber || await nextEmployeeNumber(db, companyId)).toUpperCase();
   const subscription = await subscriptionFor(db, companyId);
   const total = await db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ? AND status = 'active'").bind(companyId).first();
-  const limit = subscription?.employee_limit ?? PLANS.free.limit;
+  const limit = subscription?.employee_limit ?? PLANS.business.limit;
   if ((total?.total ?? 0) >= limit) {
-    const message = limit <= PLANS.free.limit
-      ? "A free workspace holds 5 employees. The R1,500 monthly subscription is for companies with more than 5."
-      : "This workspace has reached its employee limit. Everyone already added can still be opened.";
-    throw httpError(message, 402, "plan_limit");
+    throw httpError("This workspace has reached its employee limit. Everyone already added can still be opened.", 402, "plan_limit");
   }
   const existingNumber = await db.prepare("SELECT id FROM employees WHERE company_id = ? AND upper(employee_number) = ?").bind(companyId, employeeNumber).first();
   if (existingNumber) throw httpError("That employee number is already used. Leave the number blank and we will choose the next one.", 409, "number_taken");
@@ -250,6 +251,24 @@ export async function activatePaidPlan(db, companyId) {
   await db.prepare(
     "UPDATE subscriptions SET plan = 'business', status = 'active', employee_limit = ? WHERE company_id = ?",
   ).bind(limit, companyId).run();
+}
+
+export async function markCompanySetupPaid(db, companyId, reference) {
+  const company = await db.prepare("SELECT id, paid_at, contact_email, name FROM companies WHERE id = ?").bind(companyId).first();
+  if (!company) throw httpError("That business was not found.", 404, "company_missing");
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare(
+      "UPDATE companies SET paid_at = COALESCE(paid_at, ?), payment_reference = COALESCE(payment_reference, ?) WHERE id = ?",
+    ).bind(now, String(reference || "").slice(0, 120) || null, companyId),
+    db.prepare(
+      "UPDATE subscriptions SET plan = 'business', status = 'active', employee_limit = ? WHERE company_id = ?",
+    ).bind(PLANS.business.limit, companyId),
+    db.prepare(
+      "INSERT INTO verification_events (id, company_id, actor_email, action, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(crypto.randomUUID(), companyId, company.contact_email, "setup_paid", `Paystack ${reference || "setup"} · ${PRICING.setupZar}`, now),
+  ]);
+  await activatePaidPlan(db, companyId);
 }
 
 export async function subscriptionFor(db, companyId) {
@@ -763,6 +782,7 @@ export async function listApplications(db) {
     `SELECT companies.id, companies.name, companies.trading_name, companies.business_type, companies.registration_number,
             companies.industry, companies.address, companies.contact_email, companies.contact_phone, companies.status,
             companies.review_note, companies.employee_estimate, companies.owner_id_number, companies.created_at,
+            companies.paid_at, companies.payment_reference,
             company_users.full_name, company_users.email, company_users.email_verified_at
      FROM companies
      JOIN company_users ON company_users.company_id = companies.id AND company_users.role = 'owner'
@@ -815,15 +835,19 @@ export async function markOwnerEmailVerified(db, companyId, actorEmail, note) {
 }
 
 export async function reviewCompany(db, companyId, action, actorEmail, note) {
-  const company = await db.prepare("SELECT id, status FROM companies WHERE id = ?").bind(companyId).first();
+  const company = await db.prepare("SELECT id, status, paid_at, contact_email, name FROM companies WHERE id = ?").bind(companyId).first();
   if (!company) throw httpError("That business was not found.", 404, "company_missing");
   const allowed = { approve: "active", reject: "rejected", request: "needs_documents", suspend: "suspended", reactivate: "active" };
   const status = allowed[action];
   if (!status) throw httpError("Choose a review action.", 400, "review_action");
   if (action === "approve" || action === "reactivate") {
-    const owner = await db.prepare("SELECT email_verified_at FROM company_users WHERE company_id = ? AND role = 'owner'").bind(companyId).first();
+    const owner = await db.prepare("SELECT email_verified_at, email FROM company_users WHERE company_id = ? AND role = 'owner'").bind(companyId).first();
     if (!owner?.email_verified_at) {
       throw httpError("Owner email is not verified. Resend the link or mark it verified first, then approve.", 409, "email_unverified");
+    }
+    const complimentary = isComplimentaryEmail(owner?.email) || isComplimentaryEmail(company.contact_email) || /^red face\b/i.test(String(company.name || ""));
+    if (!company.paid_at && !complimentary) {
+      throw httpError(`Setup payment is outstanding (${PRICING.setupZar} / ${PRICING.setupUsd}). Unlock stays closed until Paystack clears.`, 409, "setup_unpaid");
     }
   }
   const now = new Date().toISOString();

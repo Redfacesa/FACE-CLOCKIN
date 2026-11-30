@@ -274,12 +274,16 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         const samples = [];
         const stop = () => {
           running = false;
+          locked = true;
           box.classList.remove("live");
           captureButton.hidden = true;
           if (saveButton) saveButton.hidden = true;
           if (retakeButton) retakeButton.hidden = true;
           hideBusy();
           stream.getTracks().forEach((track) => track.stop());
+          video.srcObject = null;
+          const startButton = document.querySelector("#face-start");
+          if (startButton) startButton.hidden = false;
           window.__stopFace = null;
         };
         window.__stopFace = stop;
@@ -637,6 +641,8 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
               setTone("attention", "Try again");
               state.textContent = error?.message || MSG.unknown;
               if (progress) progress.textContent = "Try again";
+              stop();
+              window.onFaceRejected?.(error);
             }
             taking = false;
             held = 0;

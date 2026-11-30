@@ -2,6 +2,7 @@ import { can } from "./auth.js";
 import { faceCapture } from "./faceui.js";
 import { rands } from "./payroll.js";
 import { INDUSTRIES, PLANS } from "./platform.js";
+import { PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
 const NAV = [
   ["Overview", "/app", "overview"],
@@ -100,7 +101,7 @@ export function pendingPage({ email, warning = "" }) {
       <ol class="lead" style="padding-left:1.2em">
         <li>Open the email and tap the verification link.</li>
         <li>Sign in with that same email.</li>
-        <li>Wait for Red Face approval before employees can clock in.</li>
+        <li>Sign in, pay business setup (${setupProductLabel()}) on Paystack, then wait for Red Face unlock.</li>
       </ol>
       <p class="muted">Check spam if it is not in your inbox within a minute.</p>
       ${warning ? `<p class="error">${escapeHtml(warning)}</p>` : ""}
@@ -113,7 +114,7 @@ export function verifyPage({ companyName, token, verified = false, error = "" })
     <main class="gate">
       <p class="mark">REDFACE</p>
       <h1>${verified ? "Email verified" : "Verify email"}</h1>
-      <p class="lead">${verified ? `${escapeHtml(companyName)} email is confirmed. Sign in to see the application. Clocking opens only after Try Clock In approves the business.` : `Confirm this address for ${escapeHtml(companyName)}. Approval is a separate review.`}</p>
+      <p class="lead">${verified ? `${escapeHtml(companyName)} email is confirmed. Sign in, pay business setup if required, then Red Face verifies and unlocks clocking.` : `Confirm this address for ${escapeHtml(companyName)}. Payment and Red Face review come next.`}</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       ${verified ? `<p><a class="button" href="/login">Business login</a></p>` : `<p><a class="button" href="/verify/${encodeURIComponent(token)}">Verify email</a></p>`}
     </main>`);
@@ -351,17 +352,19 @@ export function reportsPage({ user, report, month, locked = false }) {
 }
 
 export function billingPage({ user, subscription, used, notice = "" }) {
-  const limit = subscription?.employee_limit ?? PLANS.free.limit;
-  const subscribed = subscription?.plan === "business" && limit > PLANS.free.limit;
-  const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>R${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
+  const limit = subscription?.employee_limit ?? PLANS.business.limit;
+  const subscribed = subscription?.status === "active";
+  const paid = Boolean(user.paid_at);
+  const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
   return app(user, "Billing", `
-    <header class="head"><div><h1>Billing</h1><p class="muted">Up to 5 employees is free. The R1,500 monthly subscription is for companies with more than 5 employees. NFC cards are sold separately.</p></div></header>
+    <header class="head"><div><h1>Billing</h1><p class="muted">Business setup ${setupProductLabel()} unlocks verification. Platform subscription ${subscriptionProductLabel()}. Red Face internal accounts stay complimentary. NFC hardware is optional.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
-    <section class="stats">${stat("Plan", subscribed ? "Subscription" : "Free")}${stat("Employee limit", subscribed ? "More than 5" : "5")}${stat("Active employees", used)}${stat("Monthly amount", subscribed ? "R1,500" : "R0")}</section>
+    <section class="stats">${stat("Setup", paid ? "Paid" : "Due")}${stat("Plan", subscribed ? "Business" : "Pending")}${stat("Employee limit", String(limit))}${stat("Active employees", used)}${stat("Subscription", subscribed ? subscriptionProductLabel() : "Not active")}</section>
     <section class="stations">
-      ${subscribed ? "" : product("plan", "Subscription", "1,500 / month", "For companies with more than 5 employees. A free workspace stops at 5.")}
-      ${product("card", "NFC access card", "150", "One black access card for an employee.")}
-      ${product("setup", "Card setup", "150", "Writing that employee's credential onto the card.")}
+      ${paid ? "" : product("setup", "Business setup", setupProductLabel(), "One-time Paystack charge. Required before Red Face unlocks a new workspace.")}
+      ${subscribed ? "" : product("plan", "Platform subscription", subscriptionProductLabel(), "Monthly platform access for active international and South African teams.")}
+      ${product("card", "NFC access card", PRICING.cardZar, "One black access card for an employee.")}
+      ${product("card_setup", "Card setup", PRICING.cardSetupZar, "Writing that employee's credential onto the card.")}
     </section>`);
 }
 

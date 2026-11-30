@@ -1,4 +1,5 @@
 import { INDUSTRIES } from "./platform.js";
+import { PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -49,7 +50,16 @@ const publicStyle = `
   .stage .scan { top:30%; }
   .bars { display:flex; align-items:end; gap:8px; height:120px; margin-top:18px; }
   .bars span { flex:1; background:var(--red); border-radius:8px 8px 0 0; display:block; }
-  .price strong { font-size:36px; letter-spacing:-.04em; }
+  .price { grid-template-columns:1.2fr .8fr; gap:16px; }
+  .price article { position:relative; overflow:hidden; }
+  .price article.featured { border-color:rgba(255,42,58,.55); box-shadow:0 0 40px rgba(255,42,58,.18), inset 0 0 0 1px rgba(255,42,58,.35); }
+  .price .tag { display:inline-block; margin:0 0 12px; padding:4px 10px; border:1px solid rgba(61,220,132,.45); border-radius:999px; color:#d7ffea; font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
+  .price strong { display:block; font-size:clamp(34px, 4vw, 48px); letter-spacing:-.05em; margin:8px 0; }
+  .price .dual { color:var(--muted); font-size:15px; margin:0 0 12px; }
+  .price .spec { display:grid; gap:8px; margin-top:18px; padding:0; list-style:none; }
+  .price .spec li { display:flex; gap:10px; align-items:flex-start; color:var(--muted); font-size:14px; }
+  .price .spec li::before { content:""; width:6px; height:6px; margin-top:8px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); flex:0 0 auto; }
+  .mono-price { font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
   form { display:grid; gap:12px; max-width:680px; }
   label { display:grid; gap:6px; }
   input, select, textarea { font:inherit; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.35); color:var(--ink); }
@@ -77,10 +87,10 @@ export function landingPage() {
     <main>
       <section class="hero">
         <div>
-          <p class="status"><span class="pulse"></span> BIOMETRIC SYSTEM · SYSTEM READY</p>
+          <p class="status"><span class="pulse"></span> BIOMETRIC STACK · ONLINE</p>
           <h1>Your workforce. Accounted for. In real time.</h1>
-          <p class="lead">A smarter way to manage employee attendance, biometric verification, NFC clock-ins, QR identity passes, working hours and workforce operations — from one platform.</p>
-          <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#how">Explore how it works</a></div>
+          <p class="lead">Face match, NFC, QR passes, stations, hours and payroll-ready records in one Red Face control plane. Built for South Africa and international teams.</p>
+          <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#pricing">View pricing</a></div>
           <div class="methods">
             <article class="method"><span>Biometric</span><strong>Face</strong><p>Live match at the station.</p></article>
             <article class="method"><span>Tap</span><strong>NFC</strong><p>A card linked to the same person.</p></article>
@@ -115,8 +125,8 @@ export function landingPage() {
         <h2>Four steps. One attendance record.</h2>
         <p class="lead">Tap a step. The panel is a demonstration of the product, not a clocking of a real employee.</p>
         <div class="stage" id="stage">
-          <p class="demo-kicker" id="stage-kicker">01 — Biometric registration</p>
-          <h3 id="stage-title">360° facial capture</h3>
+          <p class="demo-kicker" id="stage-kicker">01 Biometric registration</p>
+          <h3 id="stage-title">360 facial capture</h3>
           <p id="stage-body">The owner registers a face with consent. The camera stays visible. Landmarks follow the jaw, eyes, nose and mouth. Five angles build the template.</p>
           <div class="scan" id="stage-scan"></div>
         </div>
@@ -133,17 +143,37 @@ export function landingPage() {
         </div>
       </section>
       <section class="section" id="pricing">
-        <p class="kicker">Onboarding</p>
-        <h2>Only an authorised owner can register.</h2>
-        <p class="lead">The application collects the business, the owner, and private documents. Clocking stays off until Try Clock In approves it.</p>
+        <p class="kicker">Commercial</p>
+        <h2>Business setup unlocks the stack.</h2>
+        <p class="lead">Pay once, verify ownership, then Red Face unlocks clocking. Prices show in rand and US dollars for national and international teams.</p>
         <div class="price">
-          <article><p>Free</p><strong>Up to 5</strong><p>Face, NFC, QR passes and the daily board. No subscription.</p></article>
-          <article><p>Subscription</p><strong>R1,500 / month</strong><p>For companies with more than 5 employees.</p></article>
+          <article class="featured">
+            <span class="tag">Required</span>
+            <p class="kicker" style="margin:0">Business setup</p>
+            <strong class="mono-price">${PRICING.setupZar}</strong>
+            <p class="dual">${PRICING.setupUsd} USD · one-time via Paystack</p>
+            <p>Face, NFC, QR, stations, attendance board, reports and payroll tools. Workspace stays locked until this payment clears and Red Face verifies the business.</p>
+            <ul class="spec">
+              <li>Owner documents and email verification first</li>
+              <li>Paystack checkout from the business account</li>
+              <li>Red Face review unlocks live clocking</li>
+            </ul>
+          </article>
+          <article>
+            <p class="kicker" style="margin:0">Platform subscription</p>
+            <strong class="mono-price">${PRICING.subUsd}</strong>
+            <p class="dual">${subscriptionProductLabel()} · billed monthly</p>
+            <p>Ongoing platform access for active workspaces. Same product surface in ZA and abroad.</p>
+            <ul class="spec">
+              <li>Red Face internal accounts stay complimentary</li>
+              <li>NFC cards optional at ${PRICING.cardZar} each</li>
+            </ul>
+          </article>
         </div>
       </section>
       <section class="section">
-        <h2>Time is valuable. Track it intelligently.</h2>
-        <p class="lead">Register the business. Add the people. They clock in by face, card, or QR pass.</p>
+        <h2>Deploy the station. Clock the shift.</h2>
+        <p class="lead">Register the business, complete setup payment, pass verification, then put people on face, card or QR.</p>
         <p><a class="btn" href="/signup">Register your business</a></p>
       </section>
     </main>
@@ -158,10 +188,10 @@ export function landingPage() {
         ["Clocked out", "17:06", "The day closes on the same attendance record.", "Clocked out"]
       ];
       const stages = [
-        ["01 — Biometric registration", "360° facial capture", "The owner registers a face with consent. The camera stays visible. Landmarks follow the jaw, eyes, nose and mouth. Five angles build the template.", true],
-        ["02 — NFC identification", "Tap a registered card", "The card carries a random link. The station reads it and asks the employee to confirm clock-in or clock-out.", false],
-        ["03 — Clock in and out", "Attendance recorded", "The station shows the time and a clear success state. The punch is the record, whichever method they used.", false],
-        ["04 — Workforce view", "Hours and activity", "The owner sees who is in, out, late or absent, then working hours and overtime from those punches.", false]
+        ["01 Biometric registration", "360 facial capture", "The owner registers a face with consent. The camera stays visible. Landmarks follow the jaw, eyes, nose and mouth. Five angles build the template.", true],
+        ["02 NFC identification", "Tap a registered card", "The card carries a random link. The station reads it and asks the employee to confirm clock-in or clock-out.", false],
+        ["03 Clock in and out", "Attendance recorded", "The station shows the time and a clear success state. The punch is the record, whichever method they used.", false],
+        ["04 Workforce view", "Hours and activity", "The owner sees who is in, out, late or absent, then working hours and overtime from those punches.", false]
       ];
       const nav = document.querySelector("#demo-nav");
       const stageNav = document.querySelector("#stage-nav");
@@ -222,9 +252,9 @@ export function signupPage({ error = "", values = {} } = {}) {
   </style></head><body>
     <header class="top"><a class="brand" href="/">TRY CLOCK IN</a><nav><a class="btn quiet" href="/login">Business login</a></nav></header>
     <main>
-      <p class="kicker">Business verification</p>
+      <p class="kicker">Business onboarding</p>
       <h1>Register your business</h1>
-      <p class="lead">Only the owner, or a person with authority to represent the business, can open a workspace. You will pause to review everything before we email a verification link.</p>
+      <p class="lead">Owner or authorised representative only. After email verification you pay business setup (${setupProductLabel()}) on Paystack. Red Face then verifies and unlocks clocking. Red Face internal accounts stay complimentary.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       <form id="signup-form" method="post" action="/signup" enctype="multipart/form-data">
         <section id="signup-edit">
@@ -251,9 +281,8 @@ export function signupPage({ error = "", values = {} } = {}) {
         <label>CIPC certificate, or identity and proof of the business for a sole proprietor<input type="file" name="registration" accept="application/pdf,image/jpeg,image/png" required></label>
         <label>Proof of business address<input type="file" name="addressProof" accept="application/pdf,image/jpeg,image/png"></label>
         <label>Proof of authority, if you are not the owner<input type="file" name="authority" accept="application/pdf,image/jpeg,image/png"></label>
-        <fieldset><legend>Plan</legend>
-          <label><input type="radio" name="plan" value="free" ${values.plan === "business" ? "" : "checked"}> Free, up to 5 employees</label>
-          <label><input type="radio" name="plan" value="business" ${values.plan === "business" ? "checked" : ""}> R1,500 per month, for companies with more than 5 employees</label>
+        <fieldset><legend>Commercial package</legend>
+          <label><input type="radio" name="plan" value="business" checked> Business setup ${setupProductLabel()} one-time, then ${subscriptionProductLabel()} while the workspace stays active. Paid on Paystack after email verification. Red Face accounts are complimentary.</label>
         </fieldset>
         <label><input type="checkbox" name="terms" value="on" required> I am the owner or I have authority to register this business. I accept that employee face templates are used only for attendance, with notice, and that a tag or PIN is available.</label>
         <p><button class="btn" type="button" id="signup-review-btn">Review before sending</button></p>
@@ -278,20 +307,19 @@ export function signupPage({ error = "", values = {} } = {}) {
       document.querySelector("#signup-review-btn").onclick = () => {
         if (!form.reportValidity()) return;
         const type = val("businessType") === "sole" ? "Sole proprietor" : "CIPC company";
-        const plan = val("plan") === "business" ? "Business plan" : "Free plan";
         list.innerHTML = [
           ["Business", val("companyName")],
-          ["Trading name", val("tradingName") || "—"],
+          ["Trading name", val("tradingName") || "Not set"],
           ["Type", type],
-          ["Registration", val("registrationNumber") || "—"],
+          ["Registration", val("registrationNumber") || "Not set"],
           ["Industry", val("industry")],
           ["Address", val("address")],
           ["Phone", val("phone")],
-          ["Employees", val("employeeEstimate") || "—"],
+          ["Employees", val("employeeEstimate") || "Not set"],
           ["Owner", val("ownerName")],
           ["ID / passport", val("ownerId")],
           ["Email for verification", val("email")],
-          ["Plan", plan],
+          ["Package", "Business setup ${setupProductLabel()}"],
           ["Main document", fileName("registration")],
           ["Address proof", fileName("addressProof")],
           ["Authority proof", fileName("authority")],
@@ -309,21 +337,37 @@ export function signupPage({ error = "", values = {} } = {}) {
   </body></html>`;
 }
 
-export function holdPage({ user, documents = [] }) {
+export function holdPage({ user, documents = [], notice = "", pricing = PRICING, complimentary = false } = {}) {
   const status = user.company_status;
+  const paid = Boolean(user.paid_at) || complimentary;
   const copy = {
-    pending: "Try Clock In has the application. Clocking stays off until it is approved.",
+    pending: paid
+      ? "Setup is paid. Red Face still needs to verify the business before clocking opens."
+      : "Email is in. Pay business setup next, then Red Face verifies and unlocks the workspace.",
     needs_documents: "More documents are needed before the workspace can open.",
     suspended: "This workspace is suspended. Clocking is off.",
   };
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Application status</title><style>${publicStyle}</style></head><body>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Application status</title><style>${publicStyle}
+  .pay-box { margin:22px 0; padding:22px; border-radius:24px; border:1px solid rgba(255,42,58,.45); background:radial-gradient(280px 140px at 0 0, rgba(255,42,58,.22), transparent 70%), var(--panel); }
+  .pay-box strong { display:block; font-size:34px; letter-spacing:-.04em; margin:8px 0; }
+  .ok { color:#9be7b8; }
+  </style></head><body>
     <header class="top"><a class="brand" href="/">TRY CLOCK IN</a></header>
     <main>
-      <p>Application</p>
+      <p class="kicker">Application pipeline</p>
       <h1>${escapeHtml(user.company_name)}</h1>
       <p class="lead">${copy[status] || "This workspace is not open yet."}</p>
-      <p>Status: ${escapeHtml(status)}</p>
+      <p>Status: ${escapeHtml(status)} · Payment: ${paid ? `<span class="ok">cleared</span>` : "required"}</p>
+      ${notice ? `<p class="ok">${escapeHtml(notice)}</p>` : ""}
       ${user.review_note ? `<p>${escapeHtml(user.review_note)}</p>` : ""}
+      ${paid ? "" : `<section class="pay-box">
+        <p class="kicker">Paystack checkout</p>
+        <strong>${escapeHtml(pricing.setupZar)}</strong>
+        <p class="lead">${escapeHtml(pricing.setupUsd)} USD · one-time business setup</p>
+        <p>Charge the company card or EFT via Paystack. After payment clears, Red Face can approve and unlock live stations.</p>
+        <form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="setup"><button class="btn" type="submit">Pay ${escapeHtml(pricing.setupZar)} with Paystack</button></form>
+      </section>`}
+      ${complimentary ? `<p class="ok">Red Face complimentary access. No setup charge.</p>` : ""}
       <h2>Documents received</h2>
       <ul>${documents.map((item) => `<li>${escapeHtml(item.kind)} · ${escapeHtml(item.filename)}</li>`).join("") || "<li>None yet.</li>"}</ul>
       <form method="post" action="/app/verification-documents" enctype="multipart/form-data">
@@ -354,23 +398,26 @@ export function reviewPage({ applications, documentsByCompany, incidents = [], e
   const cards = applications.filter((item) => item.status !== "active").map((item) => {
     const docs = documentsByCompany[item.id] ?? [];
     const verified = Boolean(item.email_verified_at);
+    const paid = Boolean(item.paid_at);
     const idLooksLikeEmail = String(item.owner_id_number || "").includes("@");
     const submitted = item.created_at ? item.created_at.slice(0, 16).replace("T", " ") : "";
     return `<article class="card"><h3>${escapeHtml(item.name)}</h3>
       <p><span class="pill">${escapeHtml(item.business_type || "company")}</span>
          <span class="pill">${escapeHtml(item.status)}</span>
-         <span class="pill ${verified ? "ok" : "warn"}">${verified ? "email verified" : "email not verified"}</span></p>
+         <span class="pill ${verified ? "ok" : "warn"}">${verified ? "email verified" : "email not verified"}</span>
+         <span class="pill ${paid ? "ok" : "warn"}">${paid ? "setup paid" : "setup unpaid"}</span></p>
       <p>${escapeHtml(item.email)}${submitted ? ` · submitted ${escapeHtml(submitted)}` : ""}</p>
       <p>${escapeHtml(item.registration_number || "No CIPC number")} · ${escapeHtml(item.address || "")}</p>
-      <p>Owner ${escapeHtml(item.full_name)} · ID ${escapeHtml(item.owner_id_number || "not supplied")}${idLooksLikeEmail ? " <span class=\"warn\">(looks like an email — ask for the SA ID / passport)</span>" : ""} · about ${escapeHtml(item.employee_estimate || "-")} people</p>
+      <p>Owner ${escapeHtml(item.full_name)} · ID ${escapeHtml(item.owner_id_number || "not supplied")}${idLooksLikeEmail ? " <span class=\"warn\">(looks like an email; ask for the SA ID / passport)</span>" : ""} · about ${escapeHtml(item.employee_estimate || "-")} people</p>
       ${verified ? "" : `<p class="warn">Approve stays locked until the owner verifies email, or you mark it verified after you confirm identity.</p>`}
+      ${paid ? "" : `<p class="warn">Setup payment outstanding (${setupProductLabel()}). Approve stays locked until Paystack clears.</p>`}
       <ul>${docs.map((doc) => `<li><a href="/admin/documents/${doc.id}">${escapeHtml(doc.kind)} · ${escapeHtml(doc.filename)}</a></li>`).join("") || "<li>No documents</li>"}</ul>
       <form method="post" action="/admin/companies/${item.id}">
         <label>Note<textarea name="note" placeholder="Optional note for the owner"></textarea></label>
         <div class="review-actions">
           ${verified ? "" : `<button class="btn quiet" name="action" value="resend_verify">Resend verification</button>
           <button class="btn quiet" name="action" value="mark_verified">Mark email verified</button>`}
-          <button class="btn" name="action" value="approve"${verified ? "" : " disabled title=\"Verify email first\""}>Approve</button>
+          <button class="btn" name="action" value="approve"${verified && paid ? "" : ` disabled title="${verified ? "Setup payment required" : "Verify email first"}"`}>Approve</button>
           <button class="btn quiet" name="action" value="request">Request documents</button>
           <button class="btn quiet" name="action" value="reject">Reject</button>
           ${item.status === "suspended" ? `<button class="btn quiet" name="action" value="reactivate">Reactivate</button>` : `<button class="btn quiet" name="action" value="suspend">Suspend</button>`}

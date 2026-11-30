@@ -35,6 +35,7 @@ import {
 import { sendAdminLink, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
+import { isComplimentaryEmail, PRICING, setupProductLabel } from "./pricing.js";
 import {
   activatePaidPlan,
   authenticate,
@@ -70,6 +71,7 @@ import {
   recordIncident,
   listStations,
   listTeam,
+  markCompanySetupPaid,
   recordConsent,
   registerCompany,
   reviewCompany,
@@ -362,7 +364,17 @@ async function dashboard(request, env, url) {
       await saveBusinessDocument(env.DB, env.FILES, user.company_id, "extra", (await request.formData()).get("extra"));
       return redirect("/app");
     }
-    return html(holdPage({ user, documents: await listBusinessDocuments(env.DB, user.company_id) }));
+    if (path === "/app/billing/checkout" && request.method === "POST") {
+      return paystackCheckout(env, user, await request.formData(), url.origin);
+    }
+    const notice = path === "/app" || path === "/app/billing" ? await confirmPaystackReturn(env, user, url) : "";
+    return html(holdPage({
+      user,
+      documents: await listBusinessDocuments(env.DB, user.company_id),
+      notice,
+      pricing: PRICING,
+      complimentary: isComplimentaryEmail(user.email) || isComplimentaryEmail(user.contact_email),
+    }));
   }
 
   const local = zonedNow(new Date(), user.timezone);
@@ -733,11 +745,26 @@ async function apiAttendance(request, env, url) {
 
 async function paystackCheckout(env, user, form, origin) {
   if (!env.PAYSTACK_SECRET_KEY) throw httpError("Card payments are not connected yet.", 503, "paystack_missing");
+  if (isComplimentaryEmail(user.email) || isComplimentaryEmail(user.contact_email)) {
+    throw httpError("Red Face workspaces stay complimentary. No Paystack charge is required.", 400, "complimentary");
+  }
   const kind = String(form.get("kind") || "");
-  const products = { plan: 150000, card: 15000, setup: 15000 };
+  const products = {
+    setup: PRICING.setupZarCents,
+    plan: PRICING.subZarCents,
+    card: PRICING.cardZarCents,
+    card_setup: PRICING.cardSetupZarCents,
+  };
   const amount = products[kind];
-  if (!amount) throw httpError("Choose the monthly plan, an NFC card, or card setup.", 400, "product_rejected");
-  const body = { email: user.email, amount, currency: "ZAR", callback_url: `${origin}/app/billing`, metadata: { kind, companyId: user.company_id } };
+  if (!amount) throw httpError("Choose business setup, the monthly plan, an NFC card, or card setup.", 400, "product_rejected");
+  const callbackPath = user.company_status === "active" ? "/app/billing" : "/app";
+  const body = {
+    email: user.email,
+    amount,
+    currency: PRICING.currency,
+    callback_url: `${origin}${callbackPath}`,
+    metadata: { kind, companyId: user.company_id },
+  };
   if (kind === "plan") body.plan = "PLN_f7r958mlhdudbhf";
   const response = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
@@ -760,9 +787,13 @@ async function confirmPaystackReturn(env, user, url) {
   if (!payload.status || data?.status !== "success") return "That payment was not completed.";
   const meta = data.metadata ?? {};
   if (meta.companyId && meta.companyId !== user.company_id) return "That payment belongs to another company.";
+  if (meta.kind === "setup") {
+    await markCompanySetupPaid(env.DB, user.company_id, reference);
+    return `Business setup paid (${setupProductLabel()}). Red Face can verify and unlock the workspace.`;
+  }
   if (meta.kind === "plan") {
     await activatePaidPlan(env.DB, user.company_id);
-    return "Subscription active. This company can add more than 5 employees.";
+    return `Subscription active (${PRICING.subUsd} / mo · ${PRICING.subZar}).`;
   }
   return meta.kind === "card" ? "NFC card payment received." : "Card setup payment received.";
 }
