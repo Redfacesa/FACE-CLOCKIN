@@ -51,14 +51,14 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       <aside class="bio-panel">
         <div class="bio-mark" aria-hidden="true"></div>
         <h3>Face recognition</h3>
-        <p class="lead">${enroll ? "Five angles build this person's face. Quality is checked before anything is saved." : "Look at the camera, blink once, and you are done."}</p>
+        <p class="lead">${enroll ? "Five angles build this person's face. Quality is checked before anything is saved." : "Look at the camera. We match your face and clock you in or out."}</p>
         <ol class="stages${enroll ? "" : " stages-simple"}">
           ${enroll ? `
           <li data-stage="detect"><span class="stage-dot"></span>Detecting face</li>
           <li data-stage="verify"><span class="stage-dot"></span>Verifying identity</li>
           <li data-stage="granted"><span class="stage-dot"></span>Access granted</li>` : `
           <li data-stage="detect"><span class="stage-dot"></span>Look here</li>
-          <li data-stage="liveness"><span class="stage-dot"></span>Blink</li>
+          <li data-stage="verify"><span class="stage-dot"></span>Checking</li>
           <li data-stage="granted"><span class="stage-dot"></span>Done</li>`}
         </ol>
         <p class="progress" id="face-progress">${enroll ? "0 / 5 angles" : "Ready"}</p>
@@ -521,7 +521,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                   missed = 0;
                   pushPadSample(pose, ear, dim, points);
                   if (!enroll && phase === "detect") {
-                    // Quality already passed — start the quick blink as soon as a face is usable.
+                    // Clocking: no blink/turn challenge — match as soon as the face is usable.
                     const usable = Math.abs(pose.yaw) < 0.7 && Math.abs(pose.pitch) < 0.7;
                     held = usable ? held + 1 : 0;
                     drawWire(found, usable ? "#3ddc84" : "#ff5a5a");
@@ -534,10 +534,17 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                       showBusy("Look here");
                       state.textContent = "Got you.";
                     } else {
-                      startLiveness();
+                      phase = "verify";
+                      setTone("aligned", "Checking");
+                      showBusy("Checking");
+                      state.textContent = "One moment…";
+                      if (progress) progress.textContent = "Checking";
+                      take(found, false);
                     }
                   } else if (!enroll && phase === "liveness") {
-                    runLivenessFrame(found, pose, ear);
+                    // Legacy path unused for clocking; fall through to match.
+                    phase = "verify";
+                    take(found, false);
                   } else {
                     const name = steps[step];
                     const ready = name === "blink" ? sawBlink && ear > openLevel * 0.9 : poseReady(name, pose);
@@ -745,11 +752,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       frame.dataset.tone = tone;
       box.dataset.stage = tone === "captured"
         ? "granted"
-        : tone === "liveness"
-          ? "liveness"
-          : tone === "aligned"
-            ? (enroll ? "verify" : "liveness")
-            : "detect";
+        : tone === "liveness" || tone === "aligned"
+          ? "verify"
+          : "detect";
       if (label) toneLabel.textContent = label;
     }
     function drawWire(found, color) {
