@@ -2,14 +2,17 @@ const MODEL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
 
 /** FACE-CLOCKIN Face Scanner Spec v1.0 — Phase 1 reliability + Phase 2 liveness. */
 const MIN_FACE_WIDTH = 160;
+const MIN_FACE_WIDTH_LIVE = 120;
 const MIN_DETECT_SCORE = 0.6;
+const MIN_DETECT_SCORE_LIVE = 0.5;
 const STABLE_FRAMES = 3;
+const STABLE_FRAMES_LIVE = 2;
 const BRIGHT_MIN = 28;
 const BRIGHT_MAX = 210;
 const API_TIMEOUT_MS = 5000;
-const POLL_MS = 170;
-const LIVENESS_TIMEOUT_MS = 8000;
-const LIVENESS_CHALLENGES = ["blink", "turn_left", "turn_right"];
+const POLL_MS = 150;
+const LIVENESS_TIMEOUT_MS = 7000;
+const LIVENESS_CHALLENGES = ["blink", "blink", "turn_left", "turn_right"];
 
 export function faceCapture({ heading, detail, mode, postUrl }) {
   const enroll = mode === "enroll";
@@ -47,14 +50,17 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       <aside class="bio-panel">
         <div class="bio-mark" aria-hidden="true"></div>
         <h3>Face recognition</h3>
-        <p class="lead">${enroll ? "Five angles build this person's face. Quality is checked before anything is saved." : "Follow the live check, then hold still while we verify your identity."}</p>
-        <ol class="stages">
+        <p class="lead">${enroll ? "Five angles build this person's face. Quality is checked before anything is saved." : "Look at the camera. Follow one quick instruction, then we confirm who you are."}</p>
+        <ol class="stages${enroll ? "" : " stages-simple"}">
+          ${enroll ? `
           <li data-stage="detect"><span class="stage-dot"></span>Detecting face</li>
-          ${enroll ? "" : `<li data-stage="liveness"><span class="stage-dot"></span>Live check</li>`}
           <li data-stage="verify"><span class="stage-dot"></span>Verifying identity</li>
-          <li data-stage="granted"><span class="stage-dot"></span>Access granted</li>
+          <li data-stage="granted"><span class="stage-dot"></span>Access granted</li>` : `
+          <li data-stage="detect"><span class="stage-dot"></span>Look here</li>
+          <li data-stage="liveness"><span class="stage-dot"></span>Quick check</li>
+          <li data-stage="granted"><span class="stage-dot"></span>Done</li>`}
         </ol>
-        <p class="progress" id="face-progress">${enroll ? "0 / 5 angles" : "Live match"}</p>
+        <p class="progress" id="face-progress">${enroll ? "0 / 5 angles" : "Ready"}</p>
         <ol id="face-steps">${steps.map(([id, label]) => `<li data-step="${id}">${label}</li>`).join("")}</ol>
         <div id="face-quality" class="quality" hidden></div>
         <p id="face-state">${enroll ? "Tick consent, then start. You stay on camera the whole time." : "Open the camera and look forward. You stay visible while the landmarks track your face."}</p>
@@ -115,7 +121,8 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box[data-stage="granted"] .stages li { color:#fff; }
       #face-box[data-stage="detect"] .stages [data-stage="detect"] .stage-dot,
       #face-box[data-stage="liveness"] .stages [data-stage="liveness"] .stage-dot,
-      #face-box[data-stage="verify"] .stages [data-stage="verify"] .stage-dot { border-color:transparent; border-top-color:#ff2a3a; border-right-color:rgba(255,42,58,.25); border-bottom-color:rgba(255,42,58,.25); border-left-color:rgba(255,42,58,.25); border-width:2px; animation:face-spin .7s linear infinite; }
+      #face-box[data-stage="verify"] .stages [data-stage="verify"] .stage-dot,
+      #face-box[data-stage="verify"] .stages-simple [data-stage="liveness"] .stage-dot { border-color:transparent; border-top-color:#ff2a3a; border-right-color:rgba(255,42,58,.25); border-bottom-color:rgba(255,42,58,.25); border-left-color:rgba(255,42,58,.25); border-width:2px; animation:face-spin .7s linear infinite; }
       #face-box[data-stage="granted"] .stages [data-stage="granted"] .stage-dot { background:#3ddc84; border-color:#3ddc84; box-shadow:0 0 10px rgba(61,220,132,.55); animation:none; }
       #face-box[data-stage="liveness"] .stages [data-stage="detect"] .stage-dot,
       #face-box[data-stage="verify"] .stages [data-stage="detect"] .stage-dot,
@@ -123,6 +130,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box[data-stage="granted"] .stages [data-stage="detect"] .stage-dot,
       #face-box[data-stage="granted"] .stages [data-stage="liveness"] .stage-dot,
       #face-box[data-stage="granted"] .stages [data-stage="verify"] .stage-dot { background:#ff2a3a; border-color:#ff2a3a; animation:none; }
+      #face-box .stages-simple { margin-top:14px; }
       #face-box .progress { margin:0 0 12px; letter-spacing:.08em; text-transform:uppercase; font-size:13px; color:#b7b1ab; }
       #face-box #face-steps { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:8px; }
       #face-box #face-steps li { padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,.1); color:#b7b1ab; }
@@ -348,8 +356,10 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (dim < ${BRIGHT_MIN}) return MSG.dark;
           if (dim > ${BRIGHT_MAX}) return MSG.bright;
           const { width, score } = detectionMeta(found);
-          if (score < ${MIN_DETECT_SCORE}) return MSG.low;
-          if (width < ${MIN_FACE_WIDTH}) return MSG.small;
+          const minScore = enroll ? ${MIN_DETECT_SCORE} : ${MIN_DETECT_SCORE_LIVE};
+          const minWidth = enroll ? ${MIN_FACE_WIDTH} : ${MIN_FACE_WIDTH_LIVE};
+          if (score < minScore) return MSG.low;
+          if (width < minWidth) return MSG.small;
           return "";
         }
         function pickChallenge() {
@@ -368,10 +378,10 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           brightTrace.length = 0;
           openLevel = null;
           sawBlink = false;
-          setTone("liveness", "Live check");
-          showBusy("Live check");
+          setTone("liveness", "Quick check");
+          showBusy(LIVE_PROMPTS[liveChallenge] || "Quick check");
           state.textContent = LIVE_PROMPTS[liveChallenge] || MSG.liveness;
-          if (progress) progress.textContent = "Live check";
+          if (progress) progress.textContent = "Quick check";
         }
         function pushPadSample(pose, ear, dim, points) {
           const nose = points[30];
@@ -380,26 +390,31 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (motionTrace.length > 40) motionTrace.shift();
           if (brightTrace.length > 40) brightTrace.shift();
         }
-        function assessPad() {
+        function assessPad(challenge) {
           // Heuristic PAD only — not a certified presentation-attack model.
-          if (motionTrace.length < 8) return { ok: false, reason: MSG.liveness };
-          const xs = motionTrace.map((item) => item.x);
-          const ys = motionTrace.map((item) => item.y);
-          const yaws = motionTrace.map((item) => item.yaw);
-          const span = (values) => Math.max(...values) - Math.min(...values);
-          const motion = span(xs) + span(ys) + span(yaws) * 40;
-          if (motion < 1.2) return { ok: false, reason: MSG.liveness };
-          if (brightTrace.length >= 12) {
+          if (motionTrace.length < 5) return { ok: false, reason: MSG.liveness };
+          if (challenge === "blink") {
+            const ears = motionTrace.map((item) => item.ear);
+            if (Math.max(...ears) - Math.min(...ears) < 0.04) return { ok: false, reason: MSG.liveness };
+          } else {
+            const xs = motionTrace.map((item) => item.x);
+            const ys = motionTrace.map((item) => item.y);
+            const yaws = motionTrace.map((item) => item.yaw);
+            const span = (values) => Math.max(...values) - Math.min(...values);
+            const motion = span(xs) + span(ys) + span(yaws) * 40;
+            if (motion < 0.55) return { ok: false, reason: MSG.liveness };
+          }
+          if (brightTrace.length >= 14) {
             let flips = 0;
             for (let index = 2; index < brightTrace.length; index += 1) {
               const a = brightTrace[index] - brightTrace[index - 1];
               const b = brightTrace[index - 1] - brightTrace[index - 2];
-              if (a * b < 0 && Math.abs(a) > 4 && Math.abs(b) > 4) flips += 1;
+              if (a * b < 0 && Math.abs(a) > 6 && Math.abs(b) > 6) flips += 1;
             }
-            if (flips >= 10) return { ok: false, reason: MSG.liveness };
+            if (flips >= 12) return { ok: false, reason: MSG.liveness };
           }
           const contrast = faceContrast();
-          if (contrast > 0 && contrast < 8) return { ok: false, reason: MSG.liveness };
+          if (contrast > 0 && contrast < 5) return { ok: false, reason: MSG.liveness };
           return { ok: true };
         }
         function faceContrast() {
@@ -440,24 +455,24 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           }
           if (openLevel == null) openLevel = ear;
           drawWire(found, "#3ddc84");
-          setTone("liveness", "Live check");
-          showBusy("Live check");
+          setTone("liveness", "Quick check");
+          showBusy(LIVE_PROMPTS[liveChallenge] || "Quick check");
           state.textContent = LIVE_PROMPTS[liveChallenge] || MSG.liveness;
           if (liveChallenge === "blink") {
             if (ear < openLevel * 0.72) liveBlinkClosed = true;
             if (liveBlinkClosed && ear > openLevel * 0.9) liveBlinkOpened = true;
             if (liveBlinkOpened) {
-              const pad = assessPad();
+              const pad = assessPad(liveChallenge);
               if (!pad.ok) { failLiveness(pad.reason); return; }
               finishLiveness(found);
             }
             return;
           }
           // Direction prompts vary; success needs a clear temporal head turn (photo/screen fail closed via PAD).
-          if (Math.abs(pose.yaw) < 0.14) liveCenterSeen = true;
-          if (Math.abs(pose.yaw) > 0.2) liveTurnSeen = true;
+          if (Math.abs(pose.yaw) < 0.22) liveCenterSeen = true;
+          if (Math.abs(pose.yaw) > 0.16) liveTurnSeen = true;
           if (liveCenterSeen && liveTurnSeen) {
-            const pad = assessPad();
+            const pad = assessPad(liveChallenge);
             if (!pad.ok) { failLiveness(pad.reason); return; }
             finishLiveness(found);
           }
@@ -465,10 +480,10 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         function finishLiveness(found) {
           phase = "verify";
           held = 0;
-          setTone("aligned", "Verifying identity");
-          showBusy("Verifying identity");
-          state.textContent = "Hold still.";
-          if (progress) progress.textContent = "Verifying identity";
+          setTone("aligned", "Checking");
+          showBusy("Checking");
+          state.textContent = "One moment…";
+          if (progress) progress.textContent = "Checking";
           take(found, false);
         }
         const watch = async () => {
@@ -529,17 +544,18 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                   missed = 0;
                   pushPadSample(pose, ear, dim, points);
                   if (!enroll && phase === "detect") {
-                    const centered = Math.abs(pose.yaw) < 0.28 && Math.abs(pose.pitch) < 0.28;
-                    held = centered ? held + 1 : Math.max(0, held - 1);
-                    drawWire(found, centered ? "#3ddc84" : "#ff5a5a");
-                    if (!centered) {
-                      setTone("attention", "Detecting face");
-                      showBusy("Detecting face");
-                      state.textContent = MSG.move;
-                    } else if (held < ${STABLE_FRAMES}) {
-                      setTone("aligned", "Hold still");
-                      showBusy("Hold still");
-                      state.textContent = MSG.move;
+                    // Face already passed quality gates — do not block forever on perfect pose.
+                    const usable = Math.abs(pose.yaw) < 0.55 && Math.abs(pose.pitch) < 0.55;
+                    held = usable ? held + 1 : Math.max(0, held - 1);
+                    drawWire(found, usable ? "#3ddc84" : "#ff5a5a");
+                    if (!usable) {
+                      setTone("attention", "Look here");
+                      showBusy("Look here");
+                      state.textContent = "Face the camera.";
+                    } else if (held < ${STABLE_FRAMES_LIVE}) {
+                      setTone("aligned", "Look here");
+                      showBusy("Look here");
+                      state.textContent = "Good. Keep looking here.";
                     } else {
                       startLiveness();
                     }
@@ -726,8 +742,8 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             const greeting = await window.onFaceIdentified?.(payload, descriptor);
             const line = greeting || (intent === "CLOCK_OUT" ? "Goodbye, " + person + "." : "Welcome back, " + person + ".");
             state.textContent = line;
-            setTone("captured", "Access granted");
-            if (progress) progress.textContent = "Access granted";
+            setTone("captured", "Done");
+            if (progress) progress.textContent = "Done";
             showSuccess(line);
             finish();
           } catch (error) {
@@ -755,7 +771,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         : tone === "liveness"
           ? "liveness"
           : tone === "aligned"
-            ? "verify"
+            ? (enroll ? "verify" : "liveness")
             : "detect";
       if (label) toneLabel.textContent = label;
     }
