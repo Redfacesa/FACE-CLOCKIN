@@ -22,6 +22,13 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         <span class="live-badge">Live</span>
         <p class="scan-placeholder">Your face stays visible here</p>
         <p class="live-chip" id="tone-label">Camera off</p>
+        <div class="face-result" id="face-result" hidden>
+          <div class="face-spinner" id="face-spinner" aria-hidden="true"></div>
+          <div class="face-tick" id="face-tick" hidden aria-hidden="true">
+            <svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><circle cx="36" cy="36" r="34" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 37.5 L31 48.5 L52 24.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <p class="face-welcome" id="face-welcome"></p>
+        </div>
       </div>
       <aside class="bio-panel">
         <div class="bio-mark" aria-hidden="true"></div>
@@ -63,8 +70,14 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box .scan-placeholder { position:absolute; inset:0; z-index:2; display:grid; place-items:center; margin:0; color:#b7b1ab; pointer-events:none; }
       #face-box.live .scan-placeholder { display:none; }
       #face-box .live-chip { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); z-index:3; margin:0; padding:8px 14px; border-radius:999px; background:rgba(12,12,14,.72); border:1px solid rgba(255,255,255,.16); color:#fff; font-size:13px; white-space:nowrap; }
+      #face-box .face-result { position:absolute; inset:0; z-index:5; display:grid; place-items:center; place-content:center; gap:14px; background:rgba(7,7,9,.72); backdrop-filter:blur(4px); color:#3ddc84; }
+      #face-box .face-spinner { width:64px; height:64px; border-radius:50%; border:3px solid rgba(255,255,255,.18); border-top-color:#ff2a3a; animation:face-spin .8s linear infinite; }
+      #face-box .face-tick { color:#3ddc84; filter:drop-shadow(0 0 18px rgba(61,220,132,.55)); animation:face-pop .45s ease-out; }
+      #face-box .face-welcome { margin:0; max-width:16ch; text-align:center; color:#fff; font-size:clamp(22px, 3.4vw, 30px); line-height:1.15; letter-spacing:-.03em; font-weight:600; }
+      #face-box[data-stage="granted"] .live-chip { display:none; }
       #face-box .bio-panel { border:1px solid rgba(255,42,58,.28); border-radius:22px; padding:22px; background:radial-gradient(240px 160px at 50% 18%, rgba(255,42,58,.28), transparent 70%), rgba(255,255,255,.03); }
       #face-box .bio-mark { width:148px; height:148px; margin:8px auto 0; border-radius:50%; border:2px solid rgba(255,42,58,.8); box-shadow:0 0 24px rgba(255,42,58,.45), inset 0 0 24px rgba(255,42,58,.25); background:radial-gradient(circle at 50% 42%, transparent 28%, rgba(255,42,58,.85) 30%, transparent 32%), radial-gradient(circle at 50% 58%, transparent 18%, rgba(255,42,58,.7) 19%, transparent 22%); }
+      #face-box[data-stage="verify"] .bio-mark, #face-box[data-stage="granted"] .bio-mark { border-color:#3ddc84; box-shadow:0 0 24px rgba(61,220,132,.45), inset 0 0 24px rgba(61,220,132,.2); }
       #face-box .stages { list-style:none; padding:0; margin:18px 0; display:grid; gap:10px; }
       #face-box .stages li { color:#8d8680; }
       #face-box .stages li:before { content:""; display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; border:2px solid #5c5854; }
@@ -85,6 +98,8 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box .face-action.quiet { background:transparent; border:1px solid rgba(255,255,255,.16); box-shadow:none; }
       #face-box:not(.enroll) #face-steps { display:none; }
       @keyframes face-scan { from { top:12%; } to { top:82%; } }
+      @keyframes face-spin { to { transform:rotate(360deg); } }
+      @keyframes face-pop { from { transform:scale(.7); opacity:0; } to { transform:scale(1); opacity:1; } }
       @media (max-width: 800px) { #face-box .scan-layout { grid-template-columns:1fr; gap:18px; } #face-box .scan-frame { min-height:280px; } }
     </style>
   </section>
@@ -96,7 +111,25 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
     const toneLabel = document.querySelector("#tone-label");
     const progress = document.querySelector("#face-progress");
     const captureButton = document.querySelector("#face-capture");
+    const resultPane = document.querySelector("#face-result");
+    const spinner = document.querySelector("#face-spinner");
+    const tick = document.querySelector("#face-tick");
+    const welcome = document.querySelector("#face-welcome");
     const enroll = ${enroll ? "true" : "false"};
+    function showResult(mode, message) {
+      if (!resultPane) return;
+      resultPane.hidden = false;
+      if (spinner) spinner.hidden = mode !== "loading";
+      if (tick) tick.hidden = mode !== "success";
+      if (welcome) welcome.textContent = message || "";
+    }
+    function hideResult() {
+      if (!resultPane) return;
+      resultPane.hidden = true;
+      if (spinner) spinner.hidden = true;
+      if (tick) tick.hidden = true;
+      if (welcome) welcome.textContent = "";
+    }
     const steps = ${JSON.stringify(steps.map(([id]) => id))};
     const prompts = {
       blink: enroll ? "Blink once, then keep looking at the camera." : "Look straight at the camera and hold still.",
@@ -276,8 +309,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         }
         watch();
         async function submit(descriptor, captured, finish) {
-          state.textContent = enroll ? "Saving the facial template…" : "Recording attendance…";
-          setTone("aligned", enroll ? "Capture successful" : "Face aligned");
+          state.textContent = enroll ? "Saving the facial template…" : "Hold still.";
+          setTone("aligned", enroll ? "Capture successful" : "Verifying identity");
+          if (!enroll) showResult("loading", "Verifying identity");
           try {
             const extra = window.faceRequest?.() ?? {};
             const body = enroll ? { samples: captured, ...extra } : { descriptor, method: "face", ...extra };
@@ -292,12 +326,19 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
               return;
             }
             const person = [payload.employee.firstName, payload.employee.lastName].filter(Boolean).join(" ");
-            const greeting = payload.suggestedAction === "CLOCK_OUT" ? person + " signed out." : "Welcome back, " + person + ".";
-            state.textContent = greeting;
-            setTone("captured", greeting);
-            await window.onFaceIdentified?.(payload, descriptor);
+            const intent = window.faceIntent || payload.suggestedAction;
+            const recording = intent === "CLOCK_OUT" ? "Clocking out…" : "Clocking in…";
+            state.textContent = "Hold still.";
+            setTone("aligned", recording);
+            showResult("loading", recording);
+            const greeting = await window.onFaceIdentified?.(payload, descriptor);
+            const line = greeting || (intent === "CLOCK_OUT" ? "Goodbye, " + person + "." : "Welcome back, " + person + ".");
+            state.textContent = line;
+            setTone("captured", line);
+            showResult("success", line);
             finish();
           } catch (error) {
+            hideResult();
             if (!enroll) {
               state.textContent = "Hold still and look at the camera.";
               setTone("aligned", "Face aligned");

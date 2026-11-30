@@ -30,19 +30,25 @@ export function kioskPage(code) {
     h1 { font-size:clamp(40px, 6vw, 72px); line-height:.92; margin:8px 0; font-weight:560; letter-spacing:-.045em; }
     .time { font-size:clamp(56px, 8vw, 84px); margin:0; letter-spacing:-.05em; }
     .muted { color:var(--muted); }
-    .actions { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-top:22px; }
+    .intent { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px; }
+    .actions { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-top:16px; }
     button { font:inherit; color:inherit; background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:18px; padding:18px; text-align:left; min-height:84px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.03); }
     button span { color:var(--muted); display:block; margin-top:4px; }
     button strong { display:block; font-size:20px; }
     button.primary { background:linear-gradient(180deg,#ff3144,#9f1224); border-color:transparent; box-shadow:0 0 24px rgba(255,42,58,.4); }
     button.primary span { color:rgba(255,255,255,.82); }
-    button.text, #face-back { background:transparent; border:1px solid rgba(255,42,58,.4); min-height:0; width:auto; border-radius:16px; padding:12px 16px; color:#fff; box-shadow:0 0 16px rgba(255,42,58,.2); }
+    button.picked { border-color:rgba(255,42,58,.75); box-shadow:0 0 18px rgba(255,42,58,.28); }
+    button.text, #face-back, #intent-back { background:transparent; border:1px solid rgba(255,42,58,.4); min-height:0; width:auto; border-radius:16px; padding:12px 16px; color:#fff; box-shadow:0 0 16px rgba(255,42,58,.2); }
     .panel { margin-top:8px; } .hidden { display:none; }
+    .success-card { margin-top:18px; border:1px solid rgba(61,220,132,.4); border-radius:28px; padding:28px 22px; background:radial-gradient(280px 160px at 50% 0, rgba(61,220,132,.18), transparent 70%), rgba(255,255,255,.03); text-align:center; }
+    .success-tick { width:78px; height:78px; margin:0 auto 14px; border-radius:50%; display:grid; place-items:center; color:#3ddc84; border:3px solid #3ddc84; box-shadow:0 0 24px rgba(61,220,132,.45); animation:pop .45s ease-out; }
+    .success-tick svg { width:42px; height:42px; }
+    @keyframes pop { from { transform:scale(.7); opacity:0; } to { transform:scale(1); opacity:1; } }
     video.qr-cam { width:100%; max-height:360px; border-radius:22px; background:#111; object-fit:cover; box-shadow:inset 0 0 0 2px #ff2a3a; }
     .foot { margin-top:28px; font-size:13px; }
     input { width:100%; font:inherit; padding:14px; border-radius:14px; border:1px solid var(--line); background:rgba(0,0,0,.35); color:white; }
     .error { color:#f0c2c6; }
-    @media (max-width:800px) { main { padding:16px 12px 36px; } .term-bar, .term-meta { align-items:flex-start; } .term-bar { flex-direction:column; } .actions { grid-template-columns:1fr; } }
+    @media (max-width:800px) { main { padding:16px 12px 36px; } .term-bar, .term-meta { align-items:flex-start; } .term-bar { flex-direction:column; } .intent, .actions { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
@@ -53,13 +59,23 @@ export function kioskPage(code) {
     </header>
     <section id="home">
       <p class="muted" id="online">Station online</p>
-      <p>Look at the camera, tap a card, or scan your QR pass.</p>
-      <div class="actions">
-        <button class="primary" id="face" type="button"><strong>Face</strong><span>Look here</span></button>
-        <button id="nfc" type="button"><strong>NFC</strong><span>Tap your card</span></button>
-        <button id="qr" type="button"><strong>QR pass</strong><span>Scan, then PIN</span></button>
-      </div>
-      <p><button class="text" id="pin" type="button">Employee number and PIN</button></p>
+      <section id="pick-intent">
+        <p>Are you clocking in or clocking out?</p>
+        <div class="intent">
+          <button class="primary" id="pick-in" type="button"><strong>Clock in</strong><span>Start your shift</span></button>
+          <button id="pick-out" type="button"><strong>Clock out</strong><span>End your shift</span></button>
+        </div>
+      </section>
+      <section id="pick-method" class="hidden">
+        <p class="muted" id="intent-label">Choose how to clock in</p>
+        <p>Use your face, tap a card, or scan your QR pass.</p>
+        <div class="actions">
+          <button class="primary" id="face" type="button"><strong>Face</strong><span>Look here</span></button>
+          <button id="nfc" type="button"><strong>NFC</strong><span>Tap your card</span></button>
+          <button id="qr" type="button"><strong>QR pass</strong><span>Scan, then PIN</span></button>
+        </div>
+        <p><button class="text" id="pin" type="button">Employee number and PIN</button> <button class="text" id="intent-back" type="button">Back</button></p>
+      </section>
       <p class="error" id="home-error"></p>
     </section>
     <section id="flow" class="panel hidden"></section>
@@ -73,13 +89,36 @@ export function kioskPage(code) {
   </main>
   <script>
     const stationCode = "${stationCode}";
-    const state = { station: null, zone: "Africa/Johannesburg" };
+    const state = { station: null, zone: "Africa/Johannesburg", intent: null };
     const home = document.querySelector("#home");
     const flow = document.querySelector("#flow");
+    const pickIntent = document.querySelector("#pick-intent");
+    const pickMethod = document.querySelector("#pick-method");
+    const intentLabel = document.querySelector("#intent-label");
+    const brandLine = document.querySelector(".brand strong");
 
     const facePanel = document.querySelector("#face-panel");
     function resetRecognition() { flow.innerHTML = ""; flow.classList.add("hidden"); }
-    function showHome() { resetRecognition(); facePanel.classList.add("hidden"); home.classList.remove("hidden"); }
+    function showHome() {
+      resetRecognition();
+      facePanel.classList.add("hidden");
+      home.classList.remove("hidden");
+      state.intent = null;
+      window.faceIntent = null;
+      pickIntent.classList.remove("hidden");
+      pickMethod.classList.add("hidden");
+      if (brandLine) brandLine.innerHTML = 'TRY <em>CLOCK IN</em>';
+    }
+    function showMethods(intent) {
+      state.intent = intent;
+      window.faceIntent = intent;
+      const leaving = intent === "CLOCK_OUT";
+      pickIntent.classList.add("hidden");
+      pickMethod.classList.remove("hidden");
+      intentLabel.textContent = leaving ? "Choose how to clock out" : "Choose how to clock in";
+      if (brandLine) brandLine.innerHTML = leaving ? 'TRY <em>CLOCK OUT</em>' : 'TRY <em>CLOCK IN</em>';
+      document.querySelector("#home-error").textContent = "";
+    }
     function showFlow(html) { home.classList.add("hidden"); facePanel.classList.add("hidden"); flow.classList.remove("hidden"); flow.innerHTML = html; }
     function showFaceFailure(message) {
       const text = String(message || "Face not recognised.").replace(/[<>]/g, "");
@@ -103,17 +142,19 @@ export function kioskPage(code) {
       document.querySelector("#date").textContent = new Intl.DateTimeFormat("en-ZA", { timeZone: state.zone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now).toUpperCase();
     }
 
+    function chosenAction(fallback) {
+      return state.intent || fallback || "CLOCK_IN";
+    }
+
     function present(proof) {
       return async function finish() {
         const identified = await api("/api/identify", proofBody(proof));
-        const leaving = identified.suggestedAction === "CLOCK_OUT";
-        const verb = leaving ? "clocking out" : "clocking in";
-        showFlow('<h1>Are you ' + verb + ', ' + identified.employee.firstName + '?</h1><p><button class="primary" id="yes" type="button">Confirm</button> <button id="back" type="button">Not now</button></p><p class="error" id="err"></p>');
-        document.querySelector("#back").onclick = showHome;
-        document.querySelector("#yes").onclick = async () => {
-          try { render(await api("/api/clock", { ...proofBody(proof), action: identified.suggestedAction })); }
-          catch (error) { document.querySelector("#err").textContent = error.message; }
-        };
+        const action = chosenAction(identified.suggestedAction);
+        try { render(await api("/api/clock", { ...proofBody(proof), action })); }
+        catch (error) {
+          showFlow('<h1>' + String(error.message || "Could not record attendance.").replace(/[<>]/g, "") + '</h1><p><button class="primary" id="back" type="button">Back</button></p>');
+          document.querySelector("#back").onclick = showHome;
+        }
       };
     }
 
@@ -124,10 +165,11 @@ export function kioskPage(code) {
     function render(result) {
       const leaving = result.eventType === "CLOCK_OUT";
       const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ").replace(/[<>]/g, "");
-      const headline = leaving ? name + " signed out." : "Welcome back, " + name + ".";
-      const detail = leaving ? "Signed out" : "Clock-in successful";
-      showFlow('<p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1><p><button class="primary" id="done" type="button">Done</button></p>');
+      const headline = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
+      const detail = leaving ? "Clock-out successful" : "Clock-in successful";
+      showFlow('<div class="success-card"><div class="success-tick" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 25.5 L20.5 34 L36 15.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1></div><p><button class="primary" id="done" type="button">Done</button></p>');
       document.querySelector("#done").onclick = showHome;
+      setTimeout(() => { if (document.querySelector("#done")) showHome(); }, 4200);
     }
 
     async function startNfc() {
@@ -158,7 +200,7 @@ export function kioskPage(code) {
         const pin = new FormData(event.target).get("pin");
         try {
           const identified = await api("/api/identify", { method: "qr", stationId: state.station.id, token });
-          render(await api("/api/clock", { method: "qr", stationId: state.station.id, token, pin, action: identified.suggestedAction }));
+          render(await api("/api/clock", { method: "qr", stationId: state.station.id, token, pin, action: chosenAction(identified.suggestedAction) }));
         } catch (error) { document.querySelector("#err").textContent = error.message; }
       };
     }
@@ -236,23 +278,23 @@ export function kioskPage(code) {
       document.querySelector("#online").textContent = "Station online · " + payload.station.name;
       tick();
       setInterval(tick, 1000);
-      window.faceRequest = () => ({ stationId: state.station.id });
+      window.faceRequest = () => ({ stationId: state.station.id, action: state.intent || undefined });
       window.onFaceAttemptStart = () => { resetRecognition(); home.classList.add("hidden"); facePanel.classList.remove("hidden"); };
       window.onFaceRejected = () => {};
       window.onFaceIdentified = async (payload, descriptor) => {
         if (!payload?.employee?.firstName) throw new Error("Face not recognised.");
-        const result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action: payload.suggestedAction });
+        const action = chosenAction(payload.suggestedAction);
+        const result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action });
         const leaving = result.eventType === "CLOCK_OUT";
         const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
-        const greeting = leaving ? name + " signed out." : "Welcome back, " + name + ".";
-        const line = document.querySelector("#face-state");
-        if (line) line.textContent = greeting;
-        const chip = document.querySelector("#tone-label");
-        if (chip) chip.textContent = greeting;
-        await new Promise((resolve) => setTimeout(resolve, 1600));
-        showHome();
+        const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
+        setTimeout(() => showHome(), 2800);
+        return greeting;
       };
       document.querySelector("#face-back").onclick = () => { window.__stopFace?.(); showHome(); };
+      document.querySelector("#pick-in").onclick = () => showMethods("CLOCK_IN");
+      document.querySelector("#pick-out").onclick = () => showMethods("CLOCK_OUT");
+      document.querySelector("#intent-back").onclick = showHome;
       document.querySelector("#nfc").onclick = startNfc;
       document.querySelector("#qr").onclick = () => startQr().catch((error) => { document.querySelector("#home-error").textContent = error.message; });
       document.querySelector("#face").onclick = startFace;
