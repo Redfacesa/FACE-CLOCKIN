@@ -36,6 +36,7 @@ import { sendAdminLink, sendSignupAlert, sendVerificationEmail } from "./mail.js
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
 import {
+  activatePaidPlan,
   authenticate,
   board,
   confirmCredential,
@@ -541,8 +542,9 @@ async function dashboard(request, env, url) {
   }
   if (path === "/app/billing" || path === "/app/subscription") {
     guard("billing");
+    const notice = await confirmPaystackReturn(env, user, url);
     const listed = await listEmployees(env.DB, user.company_id, 0);
-    return html(billingPage({ user, subscription: await subscriptionFor(env.DB, user.company_id), used: listed.total }));
+    return html(billingPage({ user, subscription: await subscriptionFor(env.DB, user.company_id), used: listed.total, notice }));
   }
   if (path === "/app/settings" || path === "/app/team") {
     guard("settings");
@@ -703,6 +705,24 @@ async function paystackCheckout(env, user, form, origin) {
   const payload = await response.json();
   if (!payload.status || !payload.data?.authorization_url) throw httpError(payload.message || "Paystack did not start that payment.", 502, "paystack_rejected");
   return redirect(payload.data.authorization_url);
+}
+
+async function confirmPaystackReturn(env, user, url) {
+  const reference = url.searchParams.get("reference") || url.searchParams.get("trxref");
+  if (!reference || !env.PAYSTACK_SECRET_KEY) return "";
+  const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` },
+  });
+  const payload = await response.json();
+  const data = payload.data;
+  if (!payload.status || data?.status !== "success") return "That payment was not completed.";
+  const meta = data.metadata ?? {};
+  if (meta.companyId && meta.companyId !== user.company_id) return "That payment belongs to another company.";
+  if (meta.kind === "plan") {
+    await activatePaidPlan(env.DB, user.company_id);
+    return "Subscription active. This company can add more than 5 employees.";
+  }
+  return meta.kind === "card" ? "NFC card payment received." : "Card setup payment received.";
 }
 
 async function employeeView(env, user, employee, extra = {}) {

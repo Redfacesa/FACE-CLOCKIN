@@ -45,7 +45,7 @@ export async function registerCompany(db, input) {
   const registrationNumber = blank(input.registrationNumber);
   if (businessType === "cipc" && !registrationNumber) throw httpError("Enter the CIPC registration number, or choose sole proprietor.", 400, "registration_required");
   if (input.terms !== "on") throw httpError("Accept the terms before submitting the business.", 400, "terms_required");
-  const plan = input.plan === "business" ? "growth" : "free";
+  const plan = "free";
   const companyId = crypto.randomUUID();
   const userId = crypto.randomUUID();
   const stationId = crypto.randomUUID();
@@ -168,8 +168,12 @@ export async function createEmployee(db, companyId, input) {
   const employeeNumber = (typedNumber || await nextEmployeeNumber(db, companyId)).toUpperCase();
   const subscription = await subscriptionFor(db, companyId);
   const total = await db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ? AND status = 'active'").bind(companyId).first();
-  if ((total?.total ?? 0) >= (subscription?.employee_limit ?? 25)) {
-    throw httpError("This workspace has reached its employee limit. Everyone already added can still be opened.", 402, "plan_limit");
+  const limit = subscription?.employee_limit ?? PLANS.free.limit;
+  if ((total?.total ?? 0) >= limit) {
+    const message = limit <= PLANS.free.limit
+      ? "A free workspace holds 5 employees. The R1,500 monthly subscription is for companies with more than 5."
+      : "This workspace has reached its employee limit. Everyone already added can still be opened.";
+    throw httpError(message, 402, "plan_limit");
   }
   const existingNumber = await db.prepare("SELECT id FROM employees WHERE company_id = ? AND upper(employee_number) = ?").bind(companyId, employeeNumber).first();
   if (existingNumber) throw httpError("That employee number is already used. Leave the number blank and we will choose the next one.", 409, "number_taken");
@@ -231,6 +235,21 @@ export async function inviteUser(db, actor, input) {
   ).bind(id, actor.company_id, email, await hashSecret(input.password, id), fullName, role, new Date().toISOString()).run();
   const now = new Date().toISOString();
   await db.prepare("UPDATE company_users SET email_verified_at = ?, activated_at = ? WHERE id = ?").bind(now, now, id).run();
+}
+
+export async function activatePaidPlan(db, companyId) {
+  const current = await subscriptionFor(db, companyId);
+  const limit = Math.max(PLANS.business.limit, current?.employee_limit ?? 0);
+  if (!current) {
+    await db.prepare(
+      `INSERT INTO subscriptions (id, company_id, plan, status, started_at, employee_limit, features)
+       VALUES (?, ?, 'business', 'active', ?, ?, 'reports,payroll')`,
+    ).bind(crypto.randomUUID(), companyId, new Date().toISOString(), limit).run();
+    return;
+  }
+  await db.prepare(
+    "UPDATE subscriptions SET plan = 'business', status = 'active', employee_limit = ? WHERE company_id = ?",
+  ).bind(limit, companyId).run();
 }
 
 export async function subscriptionFor(db, companyId) {

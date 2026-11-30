@@ -137,8 +137,8 @@ export function landingPage() {
         <h2>Only an authorised owner can register.</h2>
         <p class="lead">The application collects the business, the owner, and private documents. Clocking stays off until Try Clock In approves it.</p>
         <div class="price">
-          <article><p>Free</p><strong>5 people</strong><p>Face, NFC, QR passes and the daily board. No card is charged.</p></article>
-          <article><p>Business</p><strong>Paid</strong><p>Larger teams, reports and exports. The monthly amount is set before launch.</p></article>
+          <article><p>Free</p><strong>Up to 5</strong><p>Face, NFC, QR passes and the daily board. No subscription.</p></article>
+          <article><p>Subscription</p><strong>R1,500 / month</strong><p>For companies with more than 5 employees.</p></article>
         </div>
       </section>
       <section class="section">
@@ -246,7 +246,7 @@ export function signupPage({ error = "", values = {} } = {}) {
         <label>Proof of authority, if you are not the owner<input type="file" name="authority" accept="application/pdf,image/jpeg,image/png"></label>
         <fieldset><legend>Plan</legend>
           <label><input type="radio" name="plan" value="free" ${values.plan === "business" ? "" : "checked"}> Free, up to 5 employees</label>
-          <label><input type="radio" name="plan" value="business" ${values.plan === "business" ? "checked" : ""}> Paid, 6 or more employees. Amount set before launch.</label>
+          <label><input type="radio" name="plan" value="business" ${values.plan === "business" ? "checked" : ""}> R1,500 per month, for companies with more than 5 employees</label>
         </fieldset>
         <label><input type="checkbox" name="terms" value="on" required> I am the owner or I have authority to register this business. I accept that employee face templates are used only for attendance, with notice, and that a tag or PIN is available.</label>
         <button class="btn" type="submit">Submit for verification</button>

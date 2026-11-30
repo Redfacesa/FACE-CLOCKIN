@@ -319,14 +319,16 @@ export function reportsPage({ user, report, month, locked = false }) {
     </form>` : ""}`);
 }
 
-export function billingPage({ user, subscription, used }) {
-  const plan = PLANS[subscription?.plan] ?? { label: subscription?.plan ?? "Starter", limit: subscription?.employee_limit ?? 25 };
+export function billingPage({ user, subscription, used, notice = "" }) {
+  const limit = subscription?.employee_limit ?? PLANS.free.limit;
+  const subscribed = subscription?.plan === "business" && limit > PLANS.free.limit;
   const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>R${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
   return app(user, "Billing", `
-    <header class="head"><div><h1>Billing</h1><p class="muted">Red Face (Pty) Ltd licenses this workspace. The platform does not pay salaries. Paystack collects the plan and the NFC cards.</p></div></header>
-    <section class="stats">${stat("Plan", plan.label)}${stat("Employee limit", subscription?.employee_limit ?? plan.limit)}${stat("Active employees", used)}${stat("Monthly plan", "R1,500")}</section>
+    <header class="head"><div><h1>Billing</h1><p class="muted">Up to 5 employees is free. The R1,500 monthly subscription is for companies with more than 5 employees. NFC cards are sold separately.</p></div></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    <section class="stats">${stat("Plan", subscribed ? "Subscription" : "Free")}${stat("Employee limit", subscribed ? "More than 5" : "5")}${stat("Active employees", used)}${stat("Monthly amount", subscribed ? "R1,500" : "R0")}</section>
     <section class="stations">
-      ${product("plan", "Business plan", "1,500 / month", "Unlimited monthly payments on plan PLN_f7r958mlhdudbhf.")}
+      ${subscribed ? "" : product("plan", "Subscription", "1,500 / month", "For companies with more than 5 employees. A free workspace stops at 5.")}
       ${product("card", "NFC access card", "150", "One black access card for an employee.")}
       ${product("setup", "Card setup", "150", "Writing that employee's credential onto the card.")}
     </section>`);
