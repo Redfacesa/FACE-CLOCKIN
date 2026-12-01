@@ -214,6 +214,23 @@ export function privacyPage() {
   </body></html>`;
 }
 
+export function unsubscribePage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#070709"><title>Unsubscribe · ${BRAND.product}</title><style>${landingStyle}</style></head><body>
+    <header class="top">
+      <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="42" alt="${BRAND.product}"></a>
+      <nav class="nav"><a class="btn quiet" href="/">Home</a><a class="btn" href="/signup">Register</a></nav>
+    </header>
+    <main class="doc" style="max-width:560px;margin:48px auto;padding:0 22px 48px;">
+      <p class="eyebrow" style="color:var(--red);letter-spacing:.16em;text-transform:uppercase;font-size:12px;margin:0 0 10px;">Email preferences</p>
+      <h1>Unsubscribe</h1>
+      <p>You can stop Clok It product introduction emails from Red Face at any time.</p>
+      <p>Email <a href="mailto:${BRAND.supportEmail}?subject=Unsubscribe%20Clok%20It">${BRAND.supportEmail}</a> with subject <strong>Unsubscribe Clok It</strong>, or reply <strong>unsubscribe</strong> to the message you received. We will not send you further marketing about Clok It.</p>
+      <p class="row" style="margin-top:22px"><a class="btn" href="mailto:${BRAND.supportEmail}?subject=Unsubscribe%20Clok%20It">Email to unsubscribe</a><a class="btn quiet" href="/">Back to Clok It</a></p>
+    </main>
+    <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
+  </body></html>`;
+}
+
 export function landingPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><title>${BRAND.product}</title><style>${landingStyle}</style></head><body>
     <header class="top">

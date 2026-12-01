@@ -1,86 +1,80 @@
-# Clok It prospect list
+# Clok It prospect directory
 
-Researched shortlist · December 2026  
-Opportunity ratings are commercial assessments, not expressed interest. Verify department and mailbox before outreach.
+Canonical shortlist · December 2026  
+Commercial assessments only — not expressed interest. Verify department before outreach.  
+POPIA: consent ask before unsolicited SA promo email.
 
-## A. Cape Town — facilities management
+## 1. Cape Town, South Africa
 
-| Company | Priority | Contact | Phone | Website | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Servest | High / partner | FM@servest.co.za | +27 21 534 3477 | servest.co.za | Ndabeni; cleaning, security, technical |
-| Tsebo Solutions Group | High / partner | TFSinfo@tsebo.com | +27 21 595 4355 | tsebo.com | Distributed workforce |
-| Altitude Facilities Management | High | Contact page | +27 21 761 5321 | altitudefacilitiesmanagement.co.za | CT HQ |
-| Koreserv | First 10 | info@koreserv.co.za | +27 21 555 2201 | koreserv.com | Western Cape sites |
-| CWFM | First 10 | chris@cwfm.co.za · esmond@cwfm.co.za | — | cwfm.co.za | Engineering + building ops |
-| Bidvest Facilities Management | Enterprise / partner | Ask CT regional ops | +27 12 641 8000 | bidvestfacilitiesmanagement.co.za | Email not verified |
-
-## B. Cape Town — security & access
-
-| Company | Priority | Contact | Phone | Website |
-| --- | --- | --- | --- | --- |
-| SRG Security | High | — | +27 21 434 4400 | srgsecurity.co.za |
-| Securitas South Africa | Enterprise / partner | — | +27 21 007 2974 | securitas.co.za |
-| Xone Security | High | — | +27 21 816 1200 | xonesecurity.co.za |
-| PPA Security | High | — | +27 72 081 2547 | ppasecurity.co.za |
-| Gardier Security | First 10 | info@gardier.co.za | +27 21 975 2264 | — |
-| DGS Security | High | info@dgs-security.co.za | +27 21 023 2810 | — |
-| Onguard | First 10 | sales@onguard.co.za | +27 21 701 7777 | — |
-| CTS Africa | First 10 | info@ctsafrica.com | +27 21 556 8655 | — |
-| Hydro Force Security | High | jessica@hydro-force.co.za | +27 65 811 9962 | — |
-| SAS Security Services | High | info@sassecurity.co.za | Contact page | — |
-| Koreserv Security | High | alison@koreserv.co.za | +27 21 555 2201 | — |
-
-**Pitch:** guard attendance, site assignments, patrol checkpoints, auditable access. Combine identity + location-aware checkpoints + evidence — not face alone.
-
-## C. Cape Town — property & maintenance
-
-| Company | Priority | Contact | Phone | Website |
-| --- | --- | --- | --- | --- |
-| JA Casa Maintenance | First 10 | info@jamaintenance.co.za | — | jamaintenance.co.za |
-| ProFix Coastal | First 10 | info@profixcoastal.com | — | profixcoastal.com |
-| SPINX | First 10 | fs@spxsa.com | — | spxsa.com |
-| GR8 Group | High | info@gr8group.co.za | — | gr8group.co.za |
-| S&TWO Property Services | High | admin@s-twopropertyservices.co.za | — | — |
-| Schmidhauser Electrical & Plumbing | High | — | +27 21 424 4588 | — |
-| AIRosense Air Conditioning | High | — | +27 63 164 4321 | — |
-
-**Pitch:** verified job completion, contractor access, equipment handovers (Verify + Workforce).
-
-## D. South Africa — expansion
-
-| Company | Application | Contact |
-| --- | --- | --- |
-| Fidelity Services Group | Security workforce, access, multi-site | wahlb@fidelity-services.com |
-| G4S South Africa | Guard verification, restricted access | customerservice@africa.g4s.com |
-| Bidvest Protea Coin | Security + operational accountability | laubscherC@proteacoin.co.za |
-| Excellerate Services | Facilities + workforce | maxwell.magubane@excellerate.co.za |
-| Servest Security | Security workforce + patrols | jacquesj@servest.co.za |
-| Louis Kruger Property Management | Maintenance, contractors, property | natasha@lkpm.co.za |
-
-Request the ops / technology decision-maker. Do not assume the published contact owns procurement.
-
-## E. United Kingdom (GCA supplier contacts)
-
-| Company | Application | Published contact |
-| --- | --- | --- |
-| Atlas FM | Workforce, contractors, site access | bid.team@atlasfm.com |
-| Amey | Field technicians, infrastructure jobs | fm.bidteam@amey.co.uk |
-| BAM FM | Facilities workforce + maintenance | fmbids@bam.co.uk |
-| OCS Group | Cleaning, security, facilities | uk.bd.team@ocs.com |
-| ISS Facility Services | Workforce, contractors, compliance | isscommercial@uk.issworld.com |
-| Mitie | Workforce + operational verification | mtsm.onlinetender@mitie.com |
-| Equans | Technical services + field ops | tenders.uk@equans.com |
-| G4S Facilities Management UK | Security + access | g4s.publicsector@uk.g4s.com |
-| ABM UK | Facilities + workforce | solutions@abm.com |
-| Bidvest Noonan | Cleaning, security, facilities | solutions.gb@bidvestnoonan.com |
-
-Ask to be directed to innovation, digital transformation or operational technology — several addresses are tender/framework mailboxes.
-
-## F. United Arab Emirates
-
-| Company | Application | Contact | Website |
+| # | Company | Email / Contact | Target opportunity |
 | --- | --- | --- | --- |
-| Emrill | Integrated FM + security (First 10) | info@emrill.com | emrill.com |
-| Farnek | Facilities, cleaning, maintenance, security (First 10) | info@farnek.com | farnek.com |
-| Imdaad Group | Large FM workforce + maintenance | info@imdaad.ae | imdaad.ae |
-| Crystal Clear Facilities Management | Maintenance, cleaning, ops teams | facility@ccc-fms.com | ccc-fms.com |
+| 1 | Servest | FM@servest.co.za | Workforce & facilities |
+| 2 | Tsebo Solutions Group | TFSinfo@tsebo.com | Workforce & contractors |
+| 3 | Altitude Facilities Management | Website contact | Facilities operations |
+| 4 | Koreserv | info@koreserv.co.za | Workforce & security |
+| 5 | CWFM | chris@cwfm.co.za | Facilities & reporting |
+| 6 | Bidvest Facilities Management | Website contact | Multi-site operations |
+| 7 | SRG Security | Website contact | Security & access |
+| 8 | Securitas South Africa | Website contact | Guard verification |
+| 9 | Xone Security | Website contact | Security operations |
+| 10 | PPA Security | Website contact | Workforce & access |
+| 11 | Gardier Security | info@gardier.co.za | Guard attendance |
+| 12 | DGS Security | info@dgs-security.co.za | Security operations |
+| 13 | Onguard | sales@onguard.co.za | Access & patrols |
+| 14 | CTS Africa | info@ctsafrica.com | Site security |
+| 15 | Hydro Force Security | jessica@hydro-force.co.za | Guard verification |
+| 16 | SAS Security Services | info@sassecurity.co.za | Workforce |
+| 17 | JA Casa Maintenance | info@jamaintenance.co.za | Job tracking |
+| 18 | ProFix Coastal | info@profixcoastal.com | Contractor management |
+| 19 | SPINX | fs@spxsa.com | Field operations |
+| 20 | GR8 Group | info@gr8group.co.za | Maintenance operations |
+| 21 | S&TWO Property Services | admin@s-twopropertyservices.co.za | Contractor management |
+| 22 | Schmidhauser Electrical & Plumbing | +27 21 424 4588 | Technician verification |
+| 23 | AIRosense | +27 63 164 4321 | Field service management |
+
+## 2. South Africa — national
+
+| # | Company | Email / Contact | Target opportunity |
+| --- | --- | --- | --- |
+| 24 | Fidelity Services Group | wahlb@fidelity-services.com | Security workforce |
+| 25 | G4S South Africa | customerservice@africa.g4s.com | Access management |
+| 26 | Bidvest Protea Coin | laubscherC@proteacoin.co.za | Security operations |
+| 27 | Excellerate Services | maxwell.magubane@excellerate.co.za | Facilities management |
+| 28 | Servest Security | jacquesj@servest.co.za | Guard verification |
+| 29 | Louis Kruger Property Management | natasha@lkpm.co.za | Property operations |
+
+## 3. United Kingdom
+
+| # | Company | Email | Target opportunity |
+| --- | --- | --- | --- |
+| 30 | Atlas FM | bid.team@atlasfm.com | Workforce management |
+| 31 | Amey | fm.bidteam@amey.co.uk | Field operations |
+| 32 | BAM FM | fmbids@bam.co.uk | Facilities management |
+| 33 | OCS Group | uk.bd.team@ocs.com | Workforce & contractors |
+| 34 | ISS Facility Services | isscommercial@uk.issworld.com | Multi-site operations |
+| 35 | Mitie | mtsm.onlinetender@mitie.com | Workforce verification |
+| 36 | Equans | tenders.uk@equans.com | Technical operations |
+| 37 | G4S Facilities Management | g4s.publicsector@uk.g4s.com | Access management |
+| 38 | ABM UK | solutions@abm.com | Facilities operations |
+| 39 | Bidvest Noonan | solutions.gb@bidvestnoonan.com | Security & workforce |
+
+## 4. United Arab Emirates
+
+| # | Company | Email | Target opportunity |
+| --- | --- | --- | --- |
+| 40 | Emrill | info@emrill.com | Facilities management |
+| 41 | Imdaad Group | info@imdaad.ae | Workforce & maintenance |
+| 42 | Farnek | info@farnek.com | Workforce & security |
+| 43 | Crystal Clear Facilities Management | facility@ccc-fms.com | Facilities operations |
+
+## Outreach posture
+
+| # range | Default offer |
+| --- | --- |
+| Cape Town email-ready SMEs (4, 5, 11–21) | Ready-to-deploy Workforce |
+| Enterprise / website-only / national (1–3, 6–10, 24–29) | Early partner / request ops-tech contact |
+| UK GCA / tender mailboxes (30–39) | Early partner — ask innovation / digital / ops technology |
+| UAE (40–43) | Early partner |
+
+**Campaign first wave (priority order, not directory #):** Koreserv → Gardier → ProFix → SPINX → CWFM → CTS Africa → Onguard → JA Casa → Emrill → Farnek.  
+See [CLOKIT-BD-CAMPAIGN.md](./CLOKIT-BD-CAMPAIGN.md) and [outreach/FIRST-10-DRAFTS.md](./outreach/FIRST-10-DRAFTS.md).

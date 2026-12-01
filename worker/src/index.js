@@ -1,4 +1,4 @@
-import { adminGate, holdPage, landingPage, privacyPage, reviewPage, signupPage } from "./site.js";
+import { adminGate, holdPage, landingPage, privacyPage, reviewPage, signupPage, unsubscribePage } from "./site.js";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import {
   adminCookie,
@@ -198,6 +198,7 @@ async function route(request, env, url, ctx) {
   }
   if (url.pathname === "/") return html(landingPage(), 200, "public, max-age=300");
   if (url.pathname === "/privacy") return html(privacyPage(), 200, "public, max-age=300");
+  if (url.pathname === "/unsubscribe") return html(unsubscribePage(), 200, "public, max-age=300");
   if (url.pathname === "/manifest.webmanifest") {
     return new Response(JSON.stringify({
       name: "Clok It",
