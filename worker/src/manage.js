@@ -6,33 +6,38 @@ import { BRAND } from "./brand.js";
 import { INDUSTRY_PACKS, INDUSTRY_TEMPLATE_IDS } from "./industry-templates.js";
 import { PACKAGE_INCLUDES, PRICING, billedSeats, monthlyZarLabel, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
-/** Grouped sidebar: daily insight, face clock (essential), people, access, work, company. */
+/** Expandable admin nav groups: Overview, Face Log, Employees, Access, Reports, Settings (+ Operations). */
 const NAV_GROUPS = [
  {
- label: "Daily",
+ id: "overview",
+ label: "Overview",
  items: [
- ["Overview", "/app", "overview"],
- ["Attendance", "/app/attendance", "attendance"],
- ["Reports", "/app/reports", "reports"],
+ ["Dashboard", "/app", "overview"],
+ ["Attendance overview", "/app/attendance", "attendance"],
+ ["Attendance report", "/app/reports", "reports"],
  ],
  },
  {
- label: "Face clock",
+ id: "facelog",
+ label: "Face Log",
+ essential: true,
  items: [
  ["Face Clock", "/app/face", "face"],
  ["Stations", "/app/stations", "stations"],
  ],
  },
  {
- label: "People",
+ id: "employees",
+ label: "Employees",
  items: [
- ["Employees", "/app/employees", "employees"],
+ ["People", "/app/employees", "employees"],
  ["Shifts", "/app/shifts", "shifts"],
  ["Leave", "/app/leave", "leave"],
  ],
  },
  {
- label: "Access",
+ id: "access",
+ label: "Access Management",
  items: [
  ["NFC & QR", "/app/access", "credentials"],
  ["Sites & Zones", "/app/zones", "zones"],
@@ -40,6 +45,7 @@ const NAV_GROUPS = [
  ],
  },
  {
+ id: "operations",
  label: "Operations",
  items: [
  ["Jobs", "/app/jobs", "jobs"],
@@ -47,9 +53,16 @@ const NAV_GROUPS = [
  ],
  },
  {
- label: "Company",
+ id: "reports",
+ label: "Reports",
  items: [
- ["Audit", "/app/audit", "audit"],
+ ["Audit trail", "/app/audit", "audit"],
+ ],
+ },
+ {
+ id: "settings",
+ label: "Settings",
+ items: [
  ["Billing", "/app/billing", "billing"],
  ["Settings", "/app/settings", "settings"],
  ],
@@ -128,48 +141,11 @@ export function loginPage({ error = "" } = {}) {
  edit.hidden = true;
  review.hidden = false;
  };
-      document.querySelector("#login-edit-btn").onclick = () => {
-        review.hidden = true;
-        edit.hidden = false;
-      };
-      // #region agent log
-      (function debugLoginLayout() {
-        const password = document.querySelector('#login-edit input[name="password"]');
-        const button = document.querySelector("#login-review-btn");
-        const section = document.querySelector("#login-edit");
-        const form = document.querySelector("#login-form");
-        if (!password || !button || !section || !form) return;
-        const pr = password.getBoundingClientRect();
-        const br = button.getBoundingClientRect();
-        const csSection = getComputedStyle(section);
-        const csForm = getComputedStyle(form);
-        const payload = {
-          sessionId: "367b72",
-          runId: "post-fix",
-          hypothesisId: "A",
-          location: "manage.js:loginPage",
-          message: "login password-to-button gap",
-          data: {
-            gapPx: Math.round((br.top - pr.bottom) * 100) / 100,
-            buttonTouchesPassword: br.top - pr.bottom < 4,
-            sectionDisplay: csSection.display,
-            sectionGap: csSection.gap,
-            formDisplay: csForm.display,
-            formGap: csForm.gap,
-            formChildCount: form.children.length,
-            sectionChildCount: section.children.length,
-            viewportH: window.innerHeight,
-          },
-          timestamp: Date.now(),
-        };
-        fetch("http://127.0.0.1:7620/ingest/12527803-9479-4c39-81ff-fd2dccf3d32c", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "367b72" },
-          body: JSON.stringify(payload),
-        }).catch(() => {});
-      })();
-      // #endregion
-    </script>`);
+ document.querySelector("#login-edit-btn").onclick = () => {
+ review.hidden = true;
+ edit.hidden = false;
+ };
+ </script>`);
 }
 
 export function pendingPage({ email, warning = "", verifyLink = "" }) {
@@ -216,54 +192,90 @@ export function overviewPage({ user, board, workDate }) {
  const max = Math.max(1, ...board.week.map((day) => day.punches));
  const paid = Boolean(user.paid_at);
  const active = user.company_status === "active";
+ const total = board.rows.length;
+ const present = board.clockedIn + board.clockedOut;
+ const rate = total ? Math.round((present / total) * 100) : 0;
  return app(user, "Overview", `
- <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(user.company_name)}</h1><p class="muted">${escapeHtml(workDate)} · Face Clock + attendance</p></div>
- <p class="row"><a class="button" href="/app/face">Face Clock</a><a class="button quiet" href="/app/stations">Open stations</a><a class="button quiet" href="/app/employees">Add people</a></p></header>
- <section class="stats">
- ${stat("Workspace", active ? "Active" : escapeHtml(user.company_status || "Pending"))}
- ${stat("Setup", paid ? "Paid" : "Due")}
- ${stat("Employees", board.rows.length)}
+ <header class="head"><div><p class="eyebrow">Command centre</p><h1>${escapeHtml(user.company_name)}</h1><p class="muted">${escapeHtml(workDate)} · workforce status</p></div>
+ <p class="row"><a class="button" href="/app/face">Face Clock</a><a class="button quiet" href="/app/employees">Add people</a></p></header>
+ <section class="stats stats-command">
+ ${stat("Employees", total)}
  ${stat("Clocked in", board.clockedIn)}
+ ${stat("Absent", board.absent)}
  ${stat("Late", board.late)}
+ ${stat("Workspace", active ? "Active" : escapeHtml(user.company_status || "Pending"))}
  </section>
- <section class="card face-essential">
- <p class="eyebrow">Essential</p>
- <h2>Face Clock</h2>
- <p class="muted">Register faces with consent, then clock on the live station. Red detection pointers turn green on success. NFC, QR and PIN stay as backups.</p>
- <p class="row"><a class="button" href="/app/face">Register faces</a><a class="button quiet" href="/app/stations">Station preview</a><a class="button quiet" href="/app/attendance">Attendance board</a></p>
+ <section class="metric-pair">
+ <article class="card metric-card">
+ <p class="eyebrow">Attendance summary</p>
+ <p class="metric-value">${rate}<span>%</span></p>
+ <p class="muted">Attendance rate today · ${present} of ${total} marked</p>
+ <p class="row"><a class="button quiet" href="/app/attendance">Open board</a><a class="button quiet" href="/app/reports">Full report</a></p>
+ </article>
+ <article class="card metric-card">
+ <p class="eyebrow">Clock-in activity</p>
+ <p class="metric-value">${board.clockedIn}</p>
+ <p class="muted">Employees currently clocked in · ${board.late} late</p>
+ <p class="row"><a class="button quiet" href="/app/face">Register faces</a><a class="button quiet" href="/app/stations">Stations</a></p>
+ </article>
  </section>
- ${active ? "" : `<section class="card"><p class="eyebrow">Access pipeline</p><h2>Workspace not open yet</h2><p class="muted">${paid ? "Setup is paid. Red Face still needs to approve before stations go live." : "Pay setup on Billing, then Red Face reviews and unlocks."}</p><p class="row">${paid ? "" : `<a class="button" href="/app/billing">Pay setup</a>`}<a class="button quiet" href="/app/settings">Company details</a></p></section>`}
+ ${active ? "" : `<section class="card compact"><p class="eyebrow">Access pipeline</p><h2>Workspace not open yet</h2><p class="muted">${paid ? "Setup is paid. Red Face still needs to approve before stations go live." : "Pay setup on Billing, then Red Face reviews and unlocks."}</p><p class="row">${paid ? "" : `<a class="button" href="/app/billing">Pay setup</a>`}<a class="button quiet" href="/app/settings">Company details</a></p></section>`}
  <section class="split">
- <div class="card">
- <h2>Live attendance</h2>
- <div class="attend-grid compact">${board.rows.slice(0, 8).map((row) => attendBlock(row)).join("") || "<p class='muted'>No employees yet.</p>"}</div>
+ <div class="card compact">
+ <div class="card-head"><h2>Live attendance</h2><a class="muted" href="/app/attendance">View all</a></div>
+ <div class="attend-grid compact">${board.rows.slice(0, 6).map((row) => attendBlock(row)).join("") || "<p class='muted'>No employees yet.</p>"}</div>
  </div>
- <div class="card">
- <h2>Recent activity</h2>
- <table>${board.activity.slice(0, 8).map((event) => `<tr><td>${escapeHtml(event.name)}</td><td>${escapeHtml(event.timeLabel)}</td><td>${escapeHtml(event.event_type === "CLOCK_IN" ? "Clocked in" : "Clocked out")}</td></tr>`).join("") || "<tr><td>No clock activity yet.</td></tr>"}</table>
- <h2>This week</h2>
+ <div class="card compact">
+ <div class="card-head"><h2>Recent activity</h2></div>
+ <table class="dense">${board.activity.slice(0, 8).map((event) => `<tr><td>${escapeHtml(event.name)}</td><td>${escapeHtml(event.timeLabel)}</td><td>${escapeHtml(event.event_type === "CLOCK_IN" ? "In" : "Out")}</td></tr>`).join("") || "<tr><td>No clock activity yet.</td></tr>"}</table>
+ <div class="card-head tight"><h2>This week</h2></div>
  <div class="bars">${board.week.map((day) => `<div><span style="height:${Math.round((day.punches / max) * 100)}%"></span><small>${escapeHtml(day.work_date.slice(5))}</small></div>`).join("") || "<p class='muted'>No punches this week.</p>"}</div>
  </div>
  </section>`);
 }
 
 export function employeesPage({ user, employees, total, page, pageSize, error = "" }) {
+ const cards = employees.map((employee) => {
+ const ready = Number(employee.face_ready) === 1;
+ const initials = `${String(employee.first_name || "?").slice(0, 1)}${String(employee.last_name || "?").slice(0, 1)}`.toUpperCase();
+ const photo = employee.photo_key ? `<img class="person-photo" src="/app/employees/${employee.id}/photo" alt="">` : `<span class="person-initials" aria-hidden="true">${escapeHtml(initials)}</span>`;
+ return `<article class="person-card">
+ <a class="person-main" href="/app/employees/${employee.id}">
+ <div class="person-avatar">${photo}</div>
+ <div class="person-copy">
+ <strong>${escapeHtml(employee.first_name)} ${escapeHtml(employee.last_name)}</strong>
+ <span class="muted">${escapeHtml(employee.employee_number)}</span>
+ <span class="person-meta">${escapeHtml(employee.role_title || "Staff")}${employee.department_name ? ` · ${escapeHtml(employee.department_name)}` : ""}</span>
+ </div>
+ </a>
+ <div class="person-side">
+ <span class="pill ${employee.status === "active" ? "good" : ""}">${escapeHtml(employee.status)}</span>
+ <span class="pill ${ready ? "good" : ""}">${ready ? "Face ready" : "Face needed"}</span>
+ <a class="button quiet" href="/app/employees/${employee.id}">${ready ? "Open" : "Register face"}</a>
+ </div>
+ </article>`;
+ }).join("") || `<section class="card compact"><p class="muted">No one yet. Register the first employee below.</p></section>`;
  return app(user, "Employees", `
  <header class="head"><div><h1>Employees</h1><p class="muted">${total} ${total === 1 ? "person" : "people"} on this workspace.</p></div></header>
  ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
- <table class="card">
- <thead><tr><th>Number</th><th>Name</th><th>Job</th><th>Department</th><th>Status</th></tr></thead>
- <tbody>${employees.map((employee) => `<tr><td><a href="/app/employees/${employee.id}">${escapeHtml(employee.employee_number)}</a></td><td><a href="/app/employees/${employee.id}">${escapeHtml(employee.first_name)} ${escapeHtml(employee.last_name)}</a></td><td>${escapeHtml(employee.role_title)}</td><td>${escapeHtml(employee.department_name ?? "")}</td><td>${escapeHtml(employee.status)}</td></tr>`).join("") || `<tr><td colspan="5">No one yet. Add the first person below.</td></tr>`}</tbody>
- </table>
- <p class="row">${page > 0 ? `<a href="/app/employees?page=${page - 1}">Previous</a>` : ""}${page + 1 < Math.ceil(total / pageSize) ? `<a href="/app/employees?page=${page + 1}">Next</a>` : ""}</p>
- <section class="card"><h2>Add someone</h2>
- <p class="muted">Name and job are enough. The next number is chosen for you. Face, tag, and PIN come on the next screen.</p>
- <form method="post" action="/app/employees">
- <label>First name<input name="firstName" required autocomplete="given-name"></label>
+ <div class="people-grid">${cards}</div>
+ <p class="row pager">${page > 0 ? `<a class="button quiet" href="/app/employees?page=${page - 1}">Previous</a>` : ""}${page + 1 < Math.ceil(total / pageSize) ? `<a class="button quiet" href="/app/employees?page=${page + 1}">Next</a>` : ""}</p>
+ <section class="card register-panel">
+ <p class="eyebrow">Step 1 · Employee information</p>
+ <h2>Register new employee</h2>
+ <p class="muted">Capture identity details first. Face enrollment, consent and documents follow on the profile screen.</p>
+ <form method="post" action="/app/employees" class="register-form">
+ <div class="form-grid">
+ <label>Full name / first name<input name="firstName" required autocomplete="given-name"></label>
  <label>Surname<input name="lastName" required autocomplete="family-name"></label>
- <label>What do they do?<input name="roleTitle" placeholder="Waiter, cook, manager"></label>
- <button class="button" type="submit">Add employee</button>
- </form></section>`);
+ <label>Employee number<input name="employeeNumber" placeholder="Leave blank for next EMP-00X" autocomplete="off"></label>
+ <label>Position / role<input name="roleTitle" placeholder="Waiter, cook, manager"></label>
+ <label>Email address<input name="email" type="email" autocomplete="email"></label>
+ <label>Phone number<input name="phone" type="tel" autocomplete="tel"></label>
+ </div>
+ <button class="button" type="submit">Continue to face &amp; documents</button>
+ </form>
+ </section>`);
 }
 
 export function employeePage({ user, employee, credentials = [], history = [], faceReady = false, error = "", issued = null, added = false }) {
@@ -307,42 +319,59 @@ export function employeePage({ user, employee, credentials = [], history = [], f
  ? `<section class="card"><h2>Write NFC card</h2><p>This card is shown once. It contains no personal details.</p><p class="mono">${escapeHtml(issued.url)}</p>${writeScript}</section>`
  : "";
  return app(user, employee.first_name, `
- <header class="head"><div><p class="eyebrow"><a href="/app/employees/${employee.id}">${escapeHtml(employee.employee_number ?? "")}</a></p><h1>${escapeHtml(employee.first_name)} ${escapeHtml(employee.last_name)}</h1><p class="muted">${escapeHtml(employee.role_title)} · ${escapeHtml(employee.phone || "No phone")} · ${escapeHtml(employee.email || "No email")}</p></div></header>
+ <header class="head"><div><p class="eyebrow"><a href="/app/employees">Employees</a> · ${escapeHtml(employee.employee_number ?? "")}</p><h1>${escapeHtml(employee.first_name)} ${escapeHtml(employee.last_name)}</h1><p class="muted">${escapeHtml(employee.role_title)} · ${escapeHtml(employee.phone || "No phone")} · ${escapeHtml(employee.email || "No email")}</p></div>
+ <p class="row"><span class="pill ${faceReady ? "good" : ""}">${faceReady ? "Face registered" : "Face not registered"}</span></p></header>
  ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
  ${issuedBlock}
- <section class="card">
- <p class="eyebrow">${added ? "Just added" : "How they clock in"}</p>
- <h2>${added ? `${escapeHtml(employee.first_name)} is on the list` : faceReady ? "Face is registered" : "Register their face"}</h2>
- <p>${added ? `${escapeHtml(employee.first_name)} is ${escapeHtml(employee.employee_number)}. The next step is their face. Tick consent, press start, and let them follow the words beside the camera.` : faceReady ? "They can clock in at the station by looking at the camera. A tag or PIN below is the backup." : "Tick consent, press start, and let them follow the words beside the camera. A tag or PIN below works when there is no camera."}</p>
- </section>
- <section class="card"><h2>Profile</h2>
- <p>Facial recognition: ${faceReady ? "Registered" : "Not registered"} · PIN ${active("pin") || employee.has_pin ? "set" : "not set"} · NFC ${active("nfc") ? "linked" : "not issued"} · QR pass ${active("qr") || issued?.method === "qr" ? "active" : "not issued"}</p>
+ <section class="card compact profile-strip">
+ <p class="eyebrow">${added ? "Just added · Step 1 complete" : "Employee information"}</p>
+ <h2>${added ? `${escapeHtml(employee.first_name)} is on the list` : "Profile &amp; credentials"}</h2>
+ <p class="status-line">Facial recognition: <strong>${faceReady ? "Registered" : "Not registered"}</strong> · PIN ${active("pin") || employee.has_pin ? "set" : "not set"} · NFC ${active("nfc") ? "linked" : "not issued"} · QR ${active("qr") || issued?.method === "qr" ? "active" : "not issued"}</p>
+ <p class="muted">${added ? "Next: biometric consent and live face enrollment below. Identity document upload is separate from the camera." : faceReady ? "They can clock in at the station by looking at the camera. Tag or PIN remain backups." : "Consent must be ticked before face enrollment. Live camera captures Front · Left · Right · Up · Down."}</p>
+ <div class="row wrap-actions">
  ${faceReady ? `<form method="post" action="/app/employees/${employee.id}/face/delete"><button class="button quiet" type="submit">Delete facial template</button></form>` : ""}
- ${can(user.role, "face") ? `<form method="post" action="/app/employees/${employee.id}/consent/withdraw"><button class="button quiet" type="submit">Withdraw face consent</button></form>
- <p class="muted">Withdrawing consent deactivates biometric templates. NFC, QR and PIN still work. Attendance history is not rewritten.</p>` : ""}
- ${can(user.role, "settings") ? `<form method="post" action="/app/employees/${employee.id}/erasure" onsubmit="return confirm('Erase identity fields and credentials for this person? Attendance history stays as audit evidence.')"><label>Erasure reason<input name="reason" placeholder="POPIA request"></label><button class="button quiet" type="submit">Record erasure</button></form>` : ""}
+ ${can(user.role, "face") ? `<form method="post" action="/app/employees/${employee.id}/consent/withdraw"><button class="button quiet" type="submit">Withdraw face consent</button></form>` : ""}
+ </div>
+ ${can(user.role, "face") ? `<p class="muted tight">Withdrawing consent deactivates biometric templates. NFC, QR and PIN still work. Attendance history is not rewritten.</p>` : ""}
+ ${can(user.role, "settings") ? `<form method="post" action="/app/employees/${employee.id}/erasure" class="inline-form" onsubmit="return confirm('Erase identity fields and credentials for this person? Attendance history stays as audit evidence.')"><label>Erasure reason<input name="reason" placeholder="POPIA request"></label><button class="button quiet" type="submit">Record erasure</button></form>` : ""}
  </section>
+ <section class="enroll-stack">
+ <p class="eyebrow step-label">Step 2 · Facial recognition</p>
  ${faceCapture({
- heading: "Register employee face",
- detail: "Position your face inside the scanning area. Keep looking at the camera. The wireframe follows the live landmarks and the picture stays visible.",
+ heading: "Face registration",
+ detail: "Use the device camera to capture the employee's face from multiple angles. Front · Left · Right · Up · Down. This is live enrollment, not a photo upload.",
  mode: "enroll",
  postUrl: `/app/employees/${employee.id}/face`,
  })}
- ${can(user.role, "settings") ? `<section class="card"><p class="eyebrow">Employment details</p><h2>Payment</h2><p class="muted">Salary sits with the employee record. It is separate from face registration.</p><form method="post" action="/app/employees/${employee.id}/pay"><label>Pay<select name="payType"><option value="monthly">Monthly salary</option><option value="hourly">Hourly rate</option></select></label><label>Amount in rands<input name="amount" inputmode="decimal" required></label><button class="button quiet" type="submit">Save pay</button></form></section>` : ""}
- <section class="card"><h2>Attendance</h2>
- <table>${history.map((event) => `<tr><td>${escapeHtml(event.work_date)}</td><td>${escapeHtml(event.timeLabel)}</td><td>${escapeHtml(event.event_type === "CLOCK_IN" ? "In" : "Out")}</td><td>${escapeHtml(event.method)}</td></tr>`).join("") || "<tr><td>No attendance yet.</td></tr>"}</table>
  </section>
- <section class="card"><p class="eyebrow">Employee digital ID</p><h2>QR identity pass</h2>
+ <section class="card compact">
+ <p class="eyebrow">Employee documents</p>
+ <h2>Identity document</h2>
+ <p class="muted">Upload the employee's ID document or passport for identification and employee record verification. This is not a substitute for camera-based face registration.</p>
+ <form method="post" action="/app/employees/${employee.id}/documents" enctype="multipart/form-data" class="inline-form">
+ <label>ID or passport file<input type="file" name="file" required accept="image/*,.pdf,application/pdf"></label>
+ <button class="button" type="submit">Upload document</button>
+ </form>
+ <p class="muted tight">Verification status: file stored against this employee record after upload.</p>
+ </section>
+ ${can(user.role, "settings") ? `<section class="card compact"><p class="eyebrow">Employment details</p><h2>Payment</h2><p class="muted">Salary sits with the employee record. It is separate from face registration.</p><form method="post" action="/app/employees/${employee.id}/pay" class="form-grid tight-form"><label>Pay<select name="payType"><option value="monthly">Monthly salary</option><option value="hourly">Hourly rate</option></select></label><label>Amount in rands<input name="amount" inputmode="decimal" required></label><button class="button quiet" type="submit">Save pay</button></form></section>` : ""}
+ <section class="split stack-mobile">
+ <div class="card compact"><h2>Attendance</h2>
+ <table class="dense">${history.map((event) => `<tr><td>${escapeHtml(event.work_date)}</td><td>${escapeHtml(event.timeLabel)}</td><td>${escapeHtml(event.event_type === "CLOCK_IN" ? "In" : "Out")}</td><td>${escapeHtml(event.method)}</td></tr>`).join("") || "<tr><td>No attendance yet.</td></tr>"}</table>
+ </div>
+ <div class="card compact"><p class="eyebrow">Employee digital ID</p><h2>QR identity pass</h2>
  ${pass}
- <p class="muted">The pass identifies ${escapeHtml(employee.first_name)}. The station still asks for their PIN before it records clock-in or clock-out. A shared screenshot cannot punch by itself.</p>
+ <p class="muted">The pass identifies ${escapeHtml(employee.first_name)}. The station still asks for their PIN before clock-in or clock-out.</p>
  <form method="post" action="/app/employees/${employee.id}/qr"><button class="button" type="submit">${qrCredential || issued?.method === "qr" ? "Regenerate QR pass" : "Issue QR pass"}</button></form>
  ${qrCredential ? `<form method="post" action="/app/credentials/${qrCredential.id}/revoke"><button class="button quiet" type="submit">Revoke QR pass</button></form>` : ""}
+ </div>
  </section>
- <section class="card"><h2>Tag or PIN</h2>
- <p>Use these when the camera is not available. Tag: ${active("nfc") ? "ready" : "not written yet"}. PIN: ${active("pin") || employee.has_pin ? "set" : "not set yet"}. A QR pass needs this PIN.</p>
+ <section class="card compact"><h2>Tag or PIN</h2>
+ <p class="muted">Backups when the camera is not available. Tag: ${active("nfc") ? "ready" : "not written yet"}. PIN: ${active("pin") || employee.has_pin ? "set" : "not set yet"}.</p>
+ <div class="form-grid tight-form">
  <form method="post" action="/app/employees/${employee.id}/nfc"><button class="button" type="submit">Issue NFC card</button></form>
- <form method="post" action="/app/employees/${employee.id}/pin"><label>New PIN<input name="pin" required minlength="4" maxlength="6" inputmode="numeric"></label><button class="button" type="submit">Save PIN</button></form>
- <form method="post" action="/app/employees/${employee.id}/documents" enctype="multipart/form-data"><label>Document<input type="file" name="file" required></label><button class="button quiet" type="submit">Upload</button></form>
+ <form method="post" action="/app/employees/${employee.id}/pin"><label>New PIN<input name="pin" required minlength="4" maxlength="6" inputmode="numeric"></label><button class="button quiet" type="submit">Save PIN</button></form>
+ </div>
  </section>`);
 }
 
@@ -499,24 +528,27 @@ export function assetsPage({ user, assets = [], employees = [], trail = [], sele
 
 export function facePage({ user, people }) {
  return app(user, "Face Clock", `
-    <header class="head"><div><p class="eyebrow">Essential</p><h1>Face Clock</h1><p class="muted">Register each person here, then clock on a live station. The station compares a live blink to a protected template, not a shared photo gallery. NFC, QR and PIN remain available.</p></div>
+ <header class="head"><div><p class="eyebrow">Face Log</p><h1>Face Clock</h1><p class="muted">Register each person with consent, then clock on a live station. NFC, QR and PIN remain available.</p></div>
  <a class="button" href="/app/stations">Open stations</a></header>
- <div class="face-list">
+ <div class="people-grid">
  ${people.map((person) => {
  const ready = Number(person.face_ready) === 1;
  const consented = Boolean(person.consented_at);
- return `<article class="card face-row">
- <div>
- <h2>${escapeHtml(person.first_name)} ${escapeHtml(person.last_name)}</h2>
- <p class="muted">${escapeHtml(person.employee_number || "")} · Consent ${consented ? "given" : "needed"} · Face ${ready ? "registered" : "not registered"}</p>
+ const initials = `${String(person.first_name || "?").slice(0, 1)}${String(person.last_name || "?").slice(0, 1)}`.toUpperCase();
+ return `<article class="person-card">
+ <a class="person-main" href="/app/employees/${person.id}">
+ <div class="person-avatar"><span class="person-initials" aria-hidden="true">${escapeHtml(initials)}</span></div>
+ <div class="person-copy">
+ <strong>${escapeHtml(person.first_name)} ${escapeHtml(person.last_name)}</strong>
+ <span class="muted">${escapeHtml(person.employee_number || "")}</span>
+ <span class="person-meta">Consent ${consented ? "given" : "needed"} · Face ${ready ? "registered" : "not registered"}</span>
  </div>
- <p class="row">
- ${ready
- ? `<span class="pill good">Registered</span><a class="button quiet" href="/app/employees/${person.id}">Open profile</a>`
- : `<a class="button" href="/app/employees/${person.id}">Register face</a>`}
- </p>
+ </a>
+ <div class="person-side">
+ ${ready ? `<span class="pill good">Registered</span><a class="button quiet" href="/app/employees/${person.id}">Open</a>` : `<a class="button" href="/app/employees/${person.id}">Register face</a>`}
+ </div>
  </article>`;
- }).join("") || `<section class="card"><p class="muted">Add employees first, then register faces here.</p><p><a class="button" href="/app/employees">Add people</a></p></section>`}
+ }).join("") || `<section class="card compact"><p class="muted">Add employees first, then register faces here.</p><p><a class="button" href="/app/employees">Add people</a></p></section>`}
  </div>`);
 }
 
@@ -926,84 +958,173 @@ function app(user, title, body) {
  const navHtml = NAV_GROUPS.map((group) => {
  const links = group.items.filter(([, , action]) => can(user.role, action));
  if (!links.length) return "";
- const essential = group.label === "Face clock" ? " nav-group-essential" : "";
- return `<div class="nav-group${essential}"><p class="nav-label">${escapeHtml(group.label)}</p>${links.map(([label, href]) => `<a href="${href}">${escapeHtml(label)}</a>`).join("")}</div>`;
+ const essential = group.essential ? " nav-group-essential" : "";
+ return `<details class="nav-group${essential}" data-nav-group="${escapeHtml(group.id)}">
+ <summary class="nav-label">${escapeHtml(group.label)}</summary>
+ <div class="nav-links">${links.map(([label, href]) => `<a href="${href}" data-nav-href="${href}">${escapeHtml(label)}</a>`).join("")}</div>
+ </details>`;
  }).join("");
- return shell(`${title} · ${user.company_name}`, `<div class="app"><aside>
- <a class="brand-lock" href="/app"><img src="${BRAND.logoLargeUrl}" height="40" alt="${BRAND.product}"></a>
- <strong>${escapeHtml(user.company_name)}</strong>
+ return shell(`${title} · ${user.company_name}`, `<div class="app" id="app-shell">
+ <header class="mobile-bar">
+ <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="app-nav">Menu</button>
+ <a class="brand-lock mobile-brand" href="/app"><img src="${BRAND.logoLargeUrl}" height="28" alt="${BRAND.product}"></a>
+ </header>
+ <aside id="app-nav">
+ <a class="brand-lock desktop-brand" href="/app"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a>
+ <strong class="company-chip">${escapeHtml(user.company_name)}</strong>
  <nav>${navHtml}</nav>
  <form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form>
- </aside><main>${body}</main></div>`);
+ </aside>
+ <main>${body}</main>
+ </div>
+ <script>
+ (() => {
+ const path = location.pathname.replace(/\\/$/, "") || "/";
+ const groups = [...document.querySelectorAll("details.nav-group")];
+ let matched = false;
+ document.querySelectorAll("aside nav a[data-nav-href]").forEach((link) => {
+ const href = link.getAttribute("data-nav-href");
+ const exact = href === "/app" ? path === "/app" : path === href || path.startsWith(href + "/");
+ if (!exact) return;
+ link.classList.add("active");
+ const group = link.closest("details.nav-group");
+ if (group) { group.open = true; matched = true; }
+ });
+ if (!matched) {
+ const overview = document.querySelector('details[data-nav-group="overview"]');
+ if (overview) overview.open = true;
+ }
+ groups.forEach((group) => {
+ group.addEventListener("toggle", () => {
+ if (!group.open) return;
+ groups.forEach((other) => { if (other !== group) other.open = false; });
+ });
+ });
+ const shell = document.querySelector("#app-shell");
+ const toggle = document.querySelector("#nav-toggle");
+ if (toggle && shell) {
+ toggle.addEventListener("click", () => {
+ const open = shell.classList.toggle("nav-open");
+ toggle.setAttribute("aria-expanded", open ? "true" : "false");
+ });
+ }
+ })();
+ </script>`);
 }
 
 function shell(title, body) {
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><title>${escapeHtml(title)}</title><style>
- :root { color-scheme: dark; --bg:#070709; --panel:rgba(255,255,255,.045); --ink:#f6f4f2; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --red:#ff2a3a; --good:#3ddc84; --warn:#f0b429; --out:#7eb8ff; --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); }
- * { box-sizing: border-box; } html, body { min-height:100%; } body { margin:0; color:var(--ink); font-family: "Avenir Next", "Segoe UI", sans-serif; line-height:1.45; background:radial-gradient(720px 280px at 50% -10%, rgba(255,42,58,.22), transparent 58%), var(--bg); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+ :root { color-scheme: dark; --bg:#070709; --panel:rgba(255,255,255,.045); --ink:#f6f4f2; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --red:#ff2a3a; --good:#3ddc84; --warn:#f0b429; --out:#7eb8ff; --space-1:8px; --space-2:12px; --space-3:16px; --space-4:22px; --radius:16px; --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); }
+ * { box-sizing: border-box; } html, body { min-height:100%; } body { margin:0; color:var(--ink); font-family: "Avenir Next", "Segoe UI", sans-serif; line-height:1.4; background:radial-gradient(720px 280px at 50% -10%, rgba(255,42,58,.18), transparent 58%), var(--bg); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
  a { color: white; } .mark { letter-spacing:.16em; font-size:14px; margin:0; } .mark em { color:var(--red); font-style:normal; } .sub { letter-spacing:.22em; color:var(--muted); font-size:11px; margin:4px 0 18px; }
- .brand-lock { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; margin:0 0 18px; letter-spacing:.08em; font-size:13px; font-weight:650; }
- .brand-lock img { height:40px; width:auto; display:block; background:transparent; border-radius:0; box-shadow:none; }
- .brand-lock span { display:grid; gap:3px; } .brand-lock em { color:var(--red); font-style:normal; }
- .brand-lock small { letter-spacing:.16em; color:var(--muted); font-size:10px; font-weight:500; }
- .app { display:grid; grid-template-columns:260px 1fr; min-height:100vh; min-height:100dvh; } aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:calc(28px + var(--safe-top)) 18px 28px; }
- aside nav { display:grid; gap:14px; } .nav-group { display:grid; gap:2px; } .nav-label { margin:0 0 4px; padding:0 12px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); }
- .nav-group-essential { padding:8px 0; border-radius:16px; background:rgba(255,42,58,.08); border:1px solid rgba(255,42,58,.22); }
- .nav-group-essential .nav-label { color:var(--red); }
- aside nav a { display:block; color:var(--muted); text-decoration:none; padding:9px 12px; border-radius:12px; font-size:14px; } aside nav a:hover { color:white; background:rgba(255,42,58,.12); } main { padding:36px 32px calc(72px + var(--safe-bottom)); }
- h1 { font-weight:560; letter-spacing:-.04em; margin:0; font-size:clamp(32px, 4vw, 48px); } h2 { font-weight:560; letter-spacing:-.03em; margin:0 0 8px; } .muted, .eyebrow { color:var(--muted); } .eyebrow { text-transform:uppercase; letter-spacing:.16em; font-size:12px; margin:0 0 8px; color:var(--red); }
- .head { display:flex; justify-content:space-between; gap:18px; align-items:end; margin-bottom:28px; }
- .stats { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; } .stat, .card { background:var(--panel); border:1px solid var(--line); border-radius:22px; }
- .stat { padding:18px; border-top:2px solid var(--red); } .stat span { color:var(--muted); font-size:13px; } .stat strong { display:block; font-size:34px; margin-top:10px; letter-spacing:-.04em; }
- .split, .stations { display:grid; grid-template-columns:1.2fr .8fr; gap:16px; margin-top:16px; } .stations { grid-template-columns:1fr 1fr; }
- .card { padding:28px; margin-top:16px; } .face-essential { border-color:rgba(255,42,58,.35); background:rgba(255,42,58,.07); }
- .face-list { display:grid; gap:12px; margin-top:8px; } .face-row { display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap; margin-top:0; padding:20px 22px; }
- .face-row h2 { font-size:20px; margin:0; }
- table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:12px 8px; border-bottom:1px solid var(--line); }
- .bars { display:flex; align-items:end; gap:8px; height:140px; } .bars div { flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; height:100%; } .bars span { display:block; width:100%; background:var(--red); border-radius:8px 8px 0 0; min-height:4px; }
- form { display:grid; gap:12px; max-width:480px; margin-top:18px; } label, .check { display:grid; gap:6px; } input, select, textarea { background:rgba(0,0,0,.35); color:white; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font:inherit; }
- .button, button.button { background:var(--red); color:white; border:0; border-radius:14px; padding:13px 18px; font:inherit; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+ .brand-lock { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; margin:0 0 14px; letter-spacing:.08em; font-size:13px; font-weight:650; }
+ .brand-lock img { height:36px; width:auto; display:block; background:transparent; border-radius:0; box-shadow:none; }
+ .mobile-bar { display:none; }
+ .app { display:grid; grid-template-columns:248px minmax(0,1fr); min-height:100vh; min-height:100dvh; }
+ aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:calc(20px + var(--safe-top)) 14px 20px; display:flex; flex-direction:column; gap:10px; }
+ .company-chip { font-size:12px; color:var(--muted); font-weight:500; padding:0 10px; }
+ aside nav { display:grid; gap:6px; flex:1; }
+ details.nav-group { border:1px solid transparent; border-radius:14px; padding:2px; }
+ details.nav-group[open] { background:rgba(255,255,255,.03); border-color:var(--line); }
+ .nav-label { list-style:none; cursor:pointer; margin:0; padding:10px 12px; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:650; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+ .nav-label::-webkit-details-marker { display:none; }
+ .nav-label::after { content:"+"; color:var(--muted); font-size:14px; }
+ details.nav-group[open] > .nav-label::after { content:"–"; }
+ .nav-group-essential { background:rgba(255,42,58,.07); border-color:rgba(255,42,58,.22) !important; }
+ .nav-group-essential > .nav-label { color:var(--red); }
+ .nav-links { display:grid; gap:2px; padding:0 4px 8px; }
+ aside nav a { display:block; color:var(--muted); text-decoration:none; padding:8px 12px; border-radius:10px; font-size:13px; }
+ aside nav a:hover, aside nav a.active { color:white; background:rgba(255,42,58,.14); }
+ main { padding:24px 28px calc(48px + var(--safe-bottom)); min-width:0; }
+ h1 { font-weight:560; letter-spacing:-.04em; margin:0; font-size:clamp(26px, 3.2vw, 36px); }
+ h2 { font-weight:560; letter-spacing:-.03em; margin:0 0 6px; font-size:18px; }
+ .muted, .eyebrow { color:var(--muted); } .eyebrow { text-transform:uppercase; letter-spacing:.14em; font-size:11px; margin:0 0 6px; color:var(--red); }
+ .head { display:flex; justify-content:space-between; gap:var(--space-3); align-items:end; margin-bottom:var(--space-3); }
+ .stats { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:var(--space-2); }
+ .stats-command { margin-bottom:var(--space-2); }
+ .stat, .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); }
+ .stat { padding:14px 14px 12px; border-top:2px solid var(--red); } .stat span { color:var(--muted); font-size:12px; } .stat strong { display:block; font-size:26px; margin-top:6px; letter-spacing:-.04em; }
+ .metric-pair { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); margin-top:var(--space-2); }
+ .metric-card { margin-top:0; padding:18px 20px; }
+ .metric-value { margin:4px 0 8px; font-size:clamp(40px, 6vw, 56px); font-weight:600; letter-spacing:-.05em; line-height:1; }
+ .metric-value span { font-size:.55em; color:var(--muted); margin-left:2px; }
+ .split, .stations { display:grid; grid-template-columns:1.15fr .85fr; gap:var(--space-2); margin-top:var(--space-2); } .stations { grid-template-columns:1fr 1fr; }
+ .card { padding:18px 18px 16px; margin-top:var(--space-2); } .card.compact { padding:14px 16px; } .card-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:8px; } .card-head.tight { margin-top:14px; }
+ .card-head a { text-decoration:none; font-size:12px; color:var(--muted); }
+ .face-essential { border-color:rgba(255,42,58,.35); background:rgba(255,42,58,.07); }
+ .face-list { display:grid; gap:10px; margin-top:8px; } .face-row { display:flex; justify-content:space-between; gap:14px; align-items:center; flex-wrap:wrap; margin-top:0; padding:14px 16px; }
+ .face-row h2 { font-size:17px; margin:0; }
+ .people-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:var(--space-2); }
+ .person-card { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); }
+ .person-main { display:flex; gap:12px; align-items:center; text-decoration:none; color:inherit; min-width:0; flex:1; }
+ .person-avatar { width:44px; height:44px; border-radius:12px; overflow:hidden; background:rgba(255,42,58,.12); border:1px solid var(--line); display:grid; place-items:center; flex:0 0 auto; }
+ .person-photo { width:100%; height:100%; object-fit:cover; display:block; }
+ .person-initials { font-size:13px; font-weight:650; letter-spacing:.04em; color:var(--ink); }
+ .person-copy { display:grid; gap:2px; min-width:0; } .person-copy strong { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .person-meta { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .person-side { display:grid; gap:6px; justify-items:end; flex:0 0 auto; }
+ .register-panel { margin-top:var(--space-3); }
+ .register-form, form.register-form, .form-grid { max-width:none; }
+ .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); margin-top:var(--space-2); }
+ .tight-form { margin-top:10px; }
+ .inline-form { display:flex; flex-wrap:wrap; gap:10px; align-items:end; max-width:none; margin-top:12px; }
+ .inline-form label { flex:1 1 220px; }
+ .profile-strip .status-line { margin:0 0 8px; font-size:14px; }
+ .enroll-stack { margin-top:var(--space-2); } .enroll-stack .step-label { margin-bottom:8px; }
+ .muted.tight { margin-top:6px; font-size:12px; }
+ table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); font-size:13px; }
+ table.dense th, table.dense td { padding:8px 6px; }
+ .bars { display:flex; align-items:end; gap:6px; height:96px; } .bars div { flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; height:100%; } .bars span { display:block; width:100%; background:var(--red); border-radius:6px 6px 0 0; min-height:4px; } .bars small { font-size:10px; color:var(--muted); margin-top:4px; }
+ form { display:grid; gap:10px; max-width:480px; margin-top:14px; } label, .check { display:grid; gap:5px; font-size:13px; } input, select, textarea { background:rgba(0,0,0,.35); color:white; border:1px solid var(--line); border-radius:12px; padding:11px 12px; font:inherit; }
+ .button, button.button { background:var(--red); color:white; border:0; border-radius:12px; padding:11px 16px; font:inherit; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
  .button:hover, button.button:hover { filter:brightness(1.06); }
- .quiet { background:transparent; border:1px solid rgba(255,42,58,.45); color:#fff; } button.text { background:none; border:0; color:var(--muted); padding:16px 0; font:inherit; }
-    .button-block { width:100%; } .auth-form { max-width:100%; margin-top:22px; } .auth-form #login-edit, .auth-form #login-review { display:grid; gap:24px; } .auth-actions { display:grid; gap:12px; } .auth-secondary { margin-top:22px; } .auth-secondary a { color:var(--muted); font-size:13px; }
-    .gate { max-width:560px; margin:0 auto; padding:48px 22px 40px; } .gate-login { max-width:420px; } .gate-login h1 { font-size:clamp(28px, 5vw, 36px); } .gate-login .lead { margin:10px 0 0; font-size:15px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
- .pill { display:inline-flex; align-items:center; padding:8px 12px; border-radius:999px; border:1px solid var(--line); font-size:13px; color:var(--muted); } .pill.good { color:var(--good); border-color:rgba(61,220,132,.35); background:rgba(61,220,132,.08); }
- .attend-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px; margin-top:16px; }
- .attend-grid.compact { margin-top:12px; grid-template-columns:1fr; }
- .attend-block { border:1px solid var(--line); border-radius:18px; padding:16px; background:rgba(255,255,255,.03); border-left:4px solid var(--muted); }
+ .quiet { background:transparent; border:1px solid rgba(255,42,58,.45); color:#fff; } button.text { background:none; border:0; color:var(--muted); padding:12px 0; font:inherit; text-align:left; }
+ .button-block { width:100%; } .auth-form { max-width:100%; margin-top:22px; } .auth-form #login-edit, .auth-form #login-review { display:grid; gap:24px; } .auth-actions { display:grid; gap:12px; } .auth-secondary { margin-top:22px; } .auth-secondary a { color:var(--muted); font-size:13px; }
+ .gate { max-width:560px; margin:0 auto; padding:48px 22px 40px; } .gate-login { max-width:420px; } .gate-login h1 { font-size:clamp(28px, 5vw, 36px); } .gate-login .lead { margin:10px 0 0; font-size:15px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+ .pill { display:inline-flex; align-items:center; padding:5px 10px; border-radius:999px; border:1px solid var(--line); font-size:11px; color:var(--muted); text-transform:capitalize; } .pill.good { color:var(--good); border-color:rgba(61,220,132,.35); background:rgba(61,220,132,.08); }
+ .attend-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-top:12px; }
+ .attend-grid.compact { margin-top:8px; grid-template-columns:1fr; }
+ .attend-block { border:1px solid var(--line); border-radius:14px; padding:12px; background:rgba(255,255,255,.03); border-left:4px solid var(--muted); }
  .attend-block.state-in { border-left-color:var(--good); background:rgba(61,220,132,.08); }
  .attend-block.state-out { border-left-color:var(--out); background:rgba(126,184,255,.08); }
  .attend-block.state-leave { border-left-color:var(--warn); background:rgba(240,180,41,.08); }
  .attend-block.state-absent { border-left-color:var(--red); background:rgba(255,42,58,.07); }
- .attend-top { display:flex; justify-content:space-between; gap:10px; align-items:start; margin-bottom:12px; }
- .attend-top strong { font-size:16px; } .attend-state { font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
- .attend-meta { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
- .attend-meta div { display:grid; gap:4px; } .attend-meta em { font-style:normal; font-weight:600; }
- .method-chip { display:inline-flex; width:fit-content; padding:3px 8px; border-radius:8px; border:1px solid var(--line); font-size:11px; letter-spacing:.04em; color:var(--muted); text-transform:uppercase; }
+ .attend-top { display:flex; justify-content:space-between; gap:8px; align-items:start; margin-bottom:8px; }
+ .attend-top strong { font-size:14px; } .attend-state { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+ .attend-meta { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+ .attend-meta div { display:grid; gap:2px; } .attend-meta em { font-style:normal; font-weight:600; font-size:13px; }
+ .method-chip { display:inline-flex; width:fit-content; padding:2px 7px; border-radius:7px; border:1px solid var(--line); font-size:10px; letter-spacing:.04em; color:var(--muted); text-transform:uppercase; }
  [hidden] { display:none !important; }
  .plans { display:grid; gap:8px; } .choice { display:flex; gap:10px; align-items:center; } .mono { font-family: ui-monospace, monospace; word-break:break-all; }
- .preview { width:100%; height:640px; border:1px solid var(--line); border-radius:22px; background:#0d0d0d; }
- fieldset { border:1px solid var(--line); border-radius:16px; padding:16px; } .legal { color:var(--muted); font-size:12px; padding:8px 28px 28px; }
- .pass { border:1px solid var(--line); border-radius:28px; padding:22px; background:rgba(159,29,45,.18); }
+ .preview { width:100%; height:min(640px, 70vh); border:1px solid var(--line); border-radius:var(--radius); background:#0d0d0d; }
+ fieldset { border:1px solid var(--line); border-radius:14px; padding:14px; } .legal { color:var(--muted); font-size:12px; padding:8px 28px 28px; }
+ .pass { border:1px solid var(--line); border-radius:20px; padding:16px; background:rgba(159,29,45,.18); }
  .pass .live { letter-spacing:.18em; color:#3ddc84; font-size:12px; }
- .pass .qr img { background:#fff; border-radius:16px; padding:8px; }
+ .pass .qr img { background:#fff; border-radius:14px; padding:8px; }
+ @media (max-width:1100px) {
+ .stats, .stats-command, .attend-summary { grid-template-columns:repeat(3, minmax(0,1fr)); }
+ }
  @media (max-width:900px) {
- .app { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
- .stats, .split, .stations, .attend-summary { grid-template-columns:1fr 1fr; }
- main { padding:18px 14px calc(28px + var(--safe-bottom)); }
- .card { padding:18px; border-radius:24px; }
- aside { position:sticky; top:0; z-index:8; border-right:0; border-bottom:1px solid var(--line); backdrop-filter:blur(18px); background:rgba(7,7,9,.92); padding:calc(14px + var(--safe-top)) 12px 12px; max-height:42vh; overflow:auto; }
- aside strong { display:none; }
- aside form { display:none; }
- .brand-lock { margin:0 0 10px; }
- aside nav { display:grid; grid-template-columns:1fr; gap:10px; }
- .nav-group { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; padding:8px; }
- .nav-label { grid-column:1 / -1; padding:0 4px; }
- aside nav a { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:16px; padding:12px 8px; min-height:52px; font-size:12px; text-align:center; display:flex; align-items:center; justify-content:center; }
+ .mobile-bar { display:flex; align-items:center; gap:12px; position:sticky; top:0; z-index:12; padding:calc(10px + var(--safe-top)) 12px 10px; background:rgba(7,7,9,.94); border-bottom:1px solid var(--line); backdrop-filter:blur(16px); }
+ .nav-toggle { background:rgba(255,255,255,.05); border:1px solid var(--line); color:var(--ink); border-radius:12px; padding:10px 14px; font:inherit; min-height:44px; }
+ .desktop-brand { display:none; } .mobile-brand { margin:0; }
+ .mobile-brand img { height:28px; }
+ .app { grid-template-columns:1fr; grid-template-rows:auto auto 1fr; }
+ aside { display:none; border-right:0; border-bottom:1px solid var(--line); padding:12px; max-height:none; }
+ .app.nav-open aside { display:flex; }
+ .company-chip { display:block; }
+ aside form { display:block; }
+ .stats, .stats-command, .metric-pair, .split, .stations, .attend-summary, .form-grid, .stack-mobile { grid-template-columns:1fr; }
+ .people-grid { grid-template-columns:1fr; }
+ main { padding:16px 14px calc(28px + var(--safe-bottom)); }
+ .card { padding:14px; }
  .head { flex-direction:column; align-items:start; }
+ .person-card { align-items:stretch; flex-direction:column; }
+ .person-side { justify-items:start; grid-auto-flow:column; grid-template-columns:none; display:flex; flex-wrap:wrap; }
  .legal { padding-bottom:calc(18px + var(--safe-bottom)); }
  input, select, textarea, .button, button.button { font-size:16px; min-height:48px; }
  .attend-grid { grid-template-columns:1fr; }
+ .metric-value { font-size:44px; }
  }
  @media (display-mode: standalone) {
  body { user-select:none; }

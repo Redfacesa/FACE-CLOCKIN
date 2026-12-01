@@ -28,8 +28,13 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         <p class="lead">${detail}</p>
       </div>
     </div>
-    ${enroll ? `<label class="check"><input type="checkbox" id="face-consent"> The employee consents to a biometric face template (128 numbers, not a photograph) being stored for attendance. It can be deleted from this profile. Alternative clocking methods remain available.</label>` : ""}
-    <div class="scan-layout">
+    ${enroll ? `<div class="consent-callout" role="group" aria-labelledby="consent-title">
+      <p class="consent-kicker" id="consent-title">Biometric consent</p>
+      <p class="consent-title">Employee consent for biometric face template</p>
+      <p class="lead">Employee confirms they have received the necessary information and consent to biometric processing. Consent must be recorded before enrollment completes.</p>
+      <label class="check consent-check"><input type="checkbox" id="face-consent"> I confirm the employee consents to a biometric face template (128 numbers, not a photograph) being stored for attendance. It can be deleted from this profile. NFC, QR and PIN remain available.</label>
+    </div>` : ""}
+    <div class="scan-layout${enroll ? " scan-stack" : ""}">
       <div class="scan-frame" id="scan-frame" data-tone="idle">
         <video id="face-camera" autoplay muted playsinline></video>
         <canvas id="face-wire"></canvas>
@@ -49,9 +54,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         </div>
       </div>
       <aside class="bio-panel">
-        <div class="bio-mark" aria-hidden="true"></div>
-        <h3>Face recognition</h3>
-        <p class="lead">${enroll ? "Five angles build this person's face. Quality is checked before anything is saved." : "Look at the camera. We match your face and clock you in or out."}</p>
+        ${enroll ? "" : `<div class="bio-mark" aria-hidden="true"></div>`}
+        <h3>${enroll ? "Facial recognition setup" : "Face recognition"}</h3>
+        <p class="lead">${enroll ? "Not registered until all angles pass quality checks. Keep looking at the camera." : "Look at the camera. We match your face and clock you in or out."}</p>
         <ol class="stages${enroll ? "" : " stages-simple"}">
           ${enroll ? `
           <li data-stage="detect"><span class="stage-dot"></span>Detecting face</li>
@@ -64,7 +69,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         <p class="progress" id="face-progress">${enroll ? "0 / 5 angles" : "Ready"}</p>
         <ol id="face-steps">${steps.map(([id, label]) => `<li data-step="${id}">${label}</li>`).join("")}</ol>
         <div id="face-quality" class="quality" hidden></div>
-        <p id="face-state">${enroll ? "Tick consent, then start. You stay on camera the whole time." : "Open the camera and look forward. You stay visible while the landmarks track your face."}</p>
+        <p id="face-state">${enroll ? "Tick biometric consent, then start face registration." : "Open the camera and look forward. You stay visible while the landmarks track your face."}</p>
         <p class="face-actions">
           <button class="face-action" type="button" id="face-start">${enroll ? "Start face registration" : "Open camera"}</button>
           <button class="face-action quiet" type="button" id="face-capture" hidden>Capture this step</button>
@@ -74,17 +79,23 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       </aside>
     </div>
     <style>
-      #face-box { --scan:#ff2a3a; --mesh:#3ddc84; color:#f6f4f2; background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02)); border:1px solid rgba(255,42,58,.35); border-radius:28px; padding:22px; box-shadow:0 0 40px rgba(225,6,0,.12); }
-      #face-box h2 { margin:0; font-size:32px; letter-spacing:-.04em; }
+      #face-box { --scan:#ff2a3a; --mesh:#3ddc84; color:#f6f4f2; background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02)); border:1px solid rgba(255,42,58,.35); border-radius:20px; padding:16px; box-shadow:0 0 28px rgba(225,6,0,.1); margin-top:0; }
+      #face-box h2 { margin:0; font-size:clamp(22px, 3vw, 28px); letter-spacing:-.04em; }
       #face-box h2 em { color:#ff2a3a; font-style:normal; }
-      #face-box h3 { margin:12px 0 6px; font-size:28px; letter-spacing:-.03em; }
-      #face-box .scan-head { display:flex; gap:14px; align-items:center; }
-      #face-box .fp { width:54px; height:54px; border-radius:16px; border:1px solid rgba(255,42,58,.45); background:radial-gradient(circle at 50% 50%, rgba(255,42,58,.35), transparent 70%); }
-      #face-box .lead { max-width: 62ch; color: #b7b1ab; margin: 8px 0 0; }
-      #face-box .check { display:flex; gap:12px; align-items:flex-start; margin:18px 0 0; max-width:68ch; }
-      #face-box .check input { width:auto; margin-top:3px; }
-      #face-box .scan-layout { display:grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, .7fr); gap: 18px; align-items: stretch; margin-top: 18px; }
-      #face-box .scan-frame { position: relative; width: 100%; min-height: 420px; aspect-ratio: 4/3; border-radius: 22px; overflow: hidden; background: #101014; box-shadow: inset 0 0 0 2px #ff2a3a, 0 0 28px rgba(255,42,58,.35); }
+      #face-box h3 { margin:8px 0 6px; font-size:18px; letter-spacing:-.03em; }
+      #face-box .scan-head { display:flex; gap:12px; align-items:center; }
+      #face-box .fp { width:42px; height:42px; border-radius:12px; border:1px solid rgba(255,42,58,.45); background:radial-gradient(circle at 50% 50%, rgba(255,42,58,.35), transparent 70%); flex:0 0 auto; }
+      #face-box .lead { max-width: 70ch; color: #b7b1ab; margin: 6px 0 0; font-size:14px; }
+      #face-box .consent-callout { margin:14px 0 0; padding:14px 16px; border-radius:16px; border:1px solid rgba(255,42,58,.55); background:rgba(255,42,58,.12); box-shadow:inset 0 0 0 1px rgba(255,255,255,.04); }
+      #face-box .consent-kicker { margin:0; text-transform:uppercase; letter-spacing:.14em; font-size:11px; color:#ff8a94; }
+      #face-box .consent-title { margin:4px 0 0; font-size:16px; font-weight:650; }
+      #face-box .check { display:flex; gap:12px; align-items:flex-start; margin:12px 0 0; max-width:none; }
+      #face-box .consent-check { padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.14); }
+      #face-box .check input { width:auto; min-width:18px; min-height:18px; margin-top:2px; accent-color:#ff2a3a; }
+      #face-box .scan-layout { display:grid; grid-template-columns: minmax(0, 1.45fr) minmax(240px, .7fr); gap: 14px; align-items: stretch; margin-top: 14px; }
+      #face-box .scan-layout.scan-stack { grid-template-columns:1fr; }
+      #face-box.enroll .scan-frame { min-height: 300px; max-height: 420px; aspect-ratio: 16/10; }
+      #face-box .scan-frame { position: relative; width: 100%; min-height: 420px; aspect-ratio: 4/3; border-radius: 18px; overflow: hidden; background: #101014; box-shadow: inset 0 0 0 2px #ff2a3a, 0 0 28px rgba(255,42,58,.35); }
       #face-box .scan-frame:before, #face-box .scan-frame:after { content:""; position:absolute; width:42px; height:42px; z-index:4; pointer-events:none; border:3px solid #ff2a3a; }
       #face-box .scan-frame:before { top:16px; left:16px; border-right:0; border-bottom:0; }
       #face-box .scan-frame:after { right:16px; bottom:16px; border-left:0; border-top:0; }
@@ -107,8 +118,17 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box .face-tick { color:#3ddc84; filter:drop-shadow(0 0 18px rgba(61,220,132,.55)); animation:face-pop .45s ease-out; }
       #face-box .face-welcome { margin:0; max-width:18ch; text-align:center; color:#fff; font-size:clamp(22px, 3.4vw, 30px); line-height:1.15; letter-spacing:-.03em; font-weight:600; }
       #face-box[data-stage="granted"] .live-chip, #face-box[data-stage="granted"] .face-busy { display:none; }
-      #face-box .bio-panel { border:1px solid rgba(255,42,58,.28); border-radius:22px; padding:22px; background:radial-gradient(240px 160px at 50% 18%, rgba(255,42,58,.28), transparent 70%), rgba(255,255,255,.03); }
-      #face-box .bio-mark { width:148px; height:148px; margin:8px auto 0; border-radius:50%; border:2px solid rgba(255,42,58,.8); box-shadow:0 0 24px rgba(255,42,58,.45), inset 0 0 24px rgba(255,42,58,.25); background:radial-gradient(circle at 50% 42%, transparent 28%, rgba(255,42,58,.85) 30%, transparent 32%), radial-gradient(circle at 50% 58%, transparent 18%, rgba(255,42,58,.7) 19%, transparent 22%); }
+      #face-box .bio-panel { border:1px solid rgba(255,42,58,.28); border-radius:18px; padding:16px; background:radial-gradient(240px 160px at 50% 18%, rgba(255,42,58,.22), transparent 70%), rgba(255,255,255,.03); }
+      #face-box.enroll .bio-panel { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(220px,.8fr); gap:14px; align-items:start; }
+      #face-box.enroll .bio-panel > h3,
+      #face-box.enroll .bio-panel > .lead,
+      #face-box.enroll .bio-panel > .stages,
+      #face-box.enroll .bio-panel > .progress,
+      #face-box.enroll .bio-panel > #face-steps,
+      #face-box.enroll .bio-panel > .quality,
+      #face-box.enroll .bio-panel > #face-state { grid-column:1; }
+      #face-box.enroll .bio-panel > .face-actions { grid-column:2; grid-row:1 / span 6; align-self:stretch; display:flex; flex-direction:column; justify-content:flex-end; margin:0; }
+      #face-box .bio-mark { width:112px; height:112px; margin:8px auto 0; border-radius:50%; border:2px solid rgba(255,42,58,.8); box-shadow:0 0 24px rgba(255,42,58,.45), inset 0 0 24px rgba(255,42,58,.25); background:radial-gradient(circle at 50% 42%, transparent 28%, rgba(255,42,58,.85) 30%, transparent 32%), radial-gradient(circle at 50% 58%, transparent 18%, rgba(255,42,58,.7) 19%, transparent 22%); }
       #face-box[data-stage="verify"] .bio-mark, #face-box[data-stage="granted"] .bio-mark { border-color:#3ddc84; box-shadow:0 0 24px rgba(61,220,132,.45), inset 0 0 24px rgba(61,220,132,.2); }
       #face-box .stages { list-style:none; padding:0; margin:18px 0; display:grid; gap:10px; }
       #face-box .stages li { color:#8d8680; display:flex; align-items:center; gap:10px; }
@@ -133,8 +153,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box[data-stage="granted"] .stages [data-stage="verify"] .stage-dot { background:#ff2a3a; border-color:#ff2a3a; animation:none; }
       #face-box .stages-simple { margin-top:14px; }
       #face-box .progress { margin:0 0 12px; letter-spacing:.08em; text-transform:uppercase; font-size:13px; color:#b7b1ab; }
-      #face-box #face-steps { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:8px; }
-      #face-box #face-steps li { padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,.1); color:#b7b1ab; }
+      #face-box #face-steps { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:8px; }
+      #face-box.enroll #face-steps { grid-template-columns:repeat(auto-fit, minmax(90px, 1fr)); }
+      #face-box #face-steps li { padding:8px 10px; border-radius:12px; border:1px solid rgba(255,255,255,.1); color:#b7b1ab; font-size:13px; text-align:center; }
       #face-box #face-steps li.done { color:#f6f4f2; border-color:rgba(61,220,132,.45); }
       #face-box #face-steps li.now { color:#f6f4f2; border-color:#ff2a3a; }
       #face-box .quality { margin:0 0 14px; padding:12px 14px; border-radius:14px; border:1px solid rgba(61,220,132,.4); background:rgba(61,220,132,.08); color:#d7ffea; font-size:14px; }
@@ -146,7 +167,11 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       @keyframes face-scan { from { top:12%; } to { top:82%; } }
       @keyframes face-spin { to { transform:rotate(360deg); } }
       @keyframes face-pop { from { transform:scale(.7); opacity:0; } to { transform:scale(1); opacity:1; } }
-      @media (max-width: 800px) { #face-box .scan-layout { grid-template-columns:1fr; gap:18px; } #face-box .scan-frame { min-height:280px; } }
+      @media (max-width: 800px) {
+        #face-box .scan-layout, #face-box.enroll .bio-panel { grid-template-columns:1fr; gap:12px; }
+        #face-box .scan-frame, #face-box.enroll .scan-frame { min-height:260px; aspect-ratio:4/3; max-height:none; }
+        #face-box.enroll .bio-panel > .face-actions { grid-column:1; grid-row:auto; }
+      }
     </style>
   </section>
   <script type="module">
@@ -839,43 +864,5 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       const eyeDistance = Math.hypot(right.x - left.x, right.y - left.y) || 1;
       return { yaw: (nose.x - (left.x + right.x) / 2) / eyeDistance, pitch: (nose.y - (left.y + right.y) / 2) / eyeDistance };
     }
-    // #region agent log
-    (function debugFaceStartLayout() {
-      const btn = document.querySelector("#face-start");
-      const box = document.querySelector("#face-box");
-      const frame = document.querySelector("#scan-frame");
-      if (!btn || !box) return;
-      const br = btn.getBoundingClientRect();
-      const fr = frame ? frame.getBoundingClientRect() : null;
-      const inView = br.top >= 0 && br.bottom <= window.innerHeight && br.height > 0;
-      const payload = {
-        sessionId: "367b72",
-        runId: "pre-fix",
-        hypothesisId: "C",
-        location: "faceui.js:faceCapture",
-        message: "face-start visibility on load",
-        data: {
-          enroll,
-          buttonTop: Math.round(br.top),
-          buttonBottom: Math.round(br.bottom),
-          viewportH: window.innerHeight,
-          inView,
-          needsScroll: br.top > window.innerHeight || br.bottom > window.innerHeight,
-          hiddenAttr: btn.hidden,
-          frameMinH: frame ? getComputedStyle(frame).minHeight : null,
-          frameH: fr ? Math.round(fr.height) : null,
-          boxH: Math.round(box.getBoundingClientRect().height),
-          scrollY: Math.round(window.scrollY),
-          docH: document.documentElement.scrollHeight,
-        },
-        timestamp: Date.now(),
-      };
-      fetch("http://127.0.0.1:7620/ingest/12527803-9479-4c39-81ff-fd2dccf3d32c", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "367b72" },
-        body: JSON.stringify(payload),
-      }).catch(() => {});
-    })();
-    // #endregion
   </script>`;
 }

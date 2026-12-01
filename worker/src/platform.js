@@ -148,7 +148,14 @@ export async function listEmployees(db, companyId, page) {
  const [rows, total] = await db.batch([
  db.prepare(
  `SELECT employees.id, employees.employee_number, employees.first_name, employees.last_name, employees.role_title, employees.status,
- departments.name AS department_name
+ employees.photo_key,
+ departments.name AS department_name,
+ CASE WHEN EXISTS (
+ SELECT 1 FROM face_templates
+ WHERE face_templates.company_id = employees.company_id
+ AND face_templates.employee_id = employees.id
+ AND face_templates.status = 'active'
+ ) THEN 1 ELSE 0 END AS face_ready
  FROM employees
  LEFT JOIN departments ON departments.id = employees.department_id AND departments.company_id = employees.company_id
  WHERE employees.company_id = ? AND COALESCE(employees.kind, 'employee') = 'employee'
