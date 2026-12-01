@@ -156,7 +156,9 @@ export function reportHtml({ report, company }) {
     <p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. Built from clock events. This is not a wage payment.</p>
     <div class="meta"><div>People<strong>${report.rows.length}</strong></div><div>Hours<strong>${hours.toFixed(1)}</strong></div><div>Status<strong>${escapeHtml(report.status)}</strong></div></div>
   </header>
-  <main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td colspan='6'>No employees.</td></tr>"}</tbody></table></main>
+  <main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td colspan='6'>No employees.</td></tr>"}</tbody></table>
+  ${(report.assignmentHours || []).length ? `<h2 style="margin:36px 0 12px;font-size:22px;letter-spacing:-.02em;">Hours by job</h2><table><thead><tr><th>Job</th><th>Employee</th><th>Hours</th></tr></thead><tbody>${report.assignmentHours.map((row) => `<tr><td>${escapeHtml(row.title)}${row.reference ? `<br><small>${escapeHtml(row.reference)}</small>` : ""}</td><td>${escapeHtml(row.subjectName || "")}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td></tr>`).join("")}</tbody></table>` : ""}
+  </main>
   <footer>Clok It by Red Face · attendance proof for ${escapeHtml(company)}. Estimates only.</footer>
   </body></html>`;
 }

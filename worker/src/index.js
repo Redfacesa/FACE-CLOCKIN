@@ -21,6 +21,8 @@ import {
   employeePage,
   employeesPage,
   facePage,
+  jobDetailPage,
+  jobsPage,
   leavePage,
   loginPage,
   overviewPage,
@@ -32,6 +34,18 @@ import {
   stationsPage,
   verifyPage,
 } from "./manage.js";
+import {
+  assignEmployee,
+  assignmentHoursForMonth,
+  attachEvidence,
+  createAssignment,
+  decideApproval,
+  getAssignment,
+  listAssignmentTrail,
+  listAssignments,
+  requestApproval,
+  startAssignment,
+} from "./ops.js";
 import { sendAdminLink, sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
@@ -563,6 +577,99 @@ async function dashboard(request, env, url) {
   if (path === "/app/attendance") {
     guard("attendance");
     return html(attendancePage({ user, board: await todayBoard() }));
+  }
+  if (path === "/app/jobs" || path.startsWith("/app/jobs/")) {
+    guard("jobs");
+    const listed = await listEmployees(env.DB, user.company_id, 0);
+    const people = listed.employees ?? [];
+    if (path === "/app/jobs" && request.method === "POST") {
+      try {
+        const form = Object.fromEntries(await request.formData());
+        const job = await createAssignment(env.DB, {
+          companyId: user.company_id,
+          title: form.title,
+          reference: form.reference,
+          subjectId: form.subjectId || null,
+          actorUserId: user.id,
+        });
+        return redirect(`/app/jobs/${job.id}`);
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(jobsPage({ user, jobs: await listAssignments(env.DB, user.company_id), employees: people, error: error.message }), error.status);
+      }
+    }
+    if (path === "/app/jobs") {
+      return html(jobsPage({ user, jobs: await listAssignments(env.DB, user.company_id), employees: people }));
+    }
+    const jobMatch = path.match(/^\/app\/jobs\/([^/]+)(?:\/(assign|start|evidence|request-approval|approve))?$/);
+    if (!jobMatch) throw httpError("That job page was not found.", 404, "not_found");
+    const assignmentId = jobMatch[1];
+    const action = jobMatch[2] || "";
+    if (request.method === "POST" && action) {
+      try {
+        const form = await request.formData();
+        if (action === "assign") {
+          await assignEmployee(env.DB, {
+            companyId: user.company_id,
+            assignmentId,
+            subjectId: String(form.get("subjectId") || ""),
+            actorUserId: user.id,
+          });
+        } else if (action === "start") {
+          await startAssignment(env.DB, {
+            companyId: user.company_id,
+            assignmentId,
+            actorUserId: user.id,
+          });
+        } else if (action === "evidence") {
+          await attachEvidence(env.DB, env.FILES, {
+            companyId: user.company_id,
+            assignmentId,
+            kind: String(form.get("kind") || "note"),
+            note: String(form.get("note") || ""),
+            file: form.get("photo"),
+            actorUserId: user.id,
+          });
+        } else if (action === "request-approval") {
+          await requestApproval(env.DB, {
+            companyId: user.company_id,
+            assignmentId,
+            actorUserId: user.id,
+          });
+        } else if (action === "approve") {
+          await decideApproval(env.DB, {
+            companyId: user.company_id,
+            assignmentId,
+            decision: String(form.get("decision") || ""),
+            note: String(form.get("note") || ""),
+            actorUserId: user.id,
+            method: "admin-session",
+          });
+        } else {
+          throw httpError("Unknown job action.", 404, "not_found");
+        }
+        return redirect(`/app/jobs/${assignmentId}`);
+      } catch (error) {
+        if (!error.status) throw error;
+        const job = await getAssignment(env.DB, user.company_id, assignmentId);
+        if (!job) throw httpError("That job was not found.", 404, "assignment_missing");
+        return html(jobDetailPage({
+          user,
+          job,
+          trail: await listAssignmentTrail(env.DB, user.company_id, assignmentId),
+          employees: people,
+          error: error.message,
+        }), error.status);
+      }
+    }
+    const job = await getAssignment(env.DB, user.company_id, assignmentId);
+    if (!job) throw httpError("That job was not found.", 404, "assignment_missing");
+    return html(jobDetailPage({
+      user,
+      job,
+      trail: await listAssignmentTrail(env.DB, user.company_id, assignmentId),
+      employees: people,
+    }));
   }
   if (path === "/app/shifts") {
     guard("shifts");

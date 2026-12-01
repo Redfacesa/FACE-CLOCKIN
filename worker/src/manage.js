@@ -12,6 +12,7 @@ const NAV = [
   ["NFC & QR Access", "/app/access", "credentials"],
   ["Face Registration", "/app/face", "face"],
   ["Attendance", "/app/attendance", "attendance"],
+  ["Jobs", "/app/jobs", "jobs"],
   ["Shifts & Schedules", "/app/shifts", "shifts"],
   ["Leave Management", "/app/leave", "leave"],
   ["Reports", "/app/reports", "reports"],
@@ -329,6 +330,65 @@ export function leavePage({ user, leave, employees, error = "" }) {
     </form>`);
 }
 
+export function jobsPage({ user, jobs = [], employees = [], notice = "", error = "" }) {
+  const options = employees.map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
+  return app(user, "Jobs", `
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Jobs</h1><p class="muted">Assignment → Action → Evidence → Approval → Outcome. Ordinary clock-ins still work without a job.</p></div></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
+    <section class="card">
+      <h2>Create a job</h2>
+      <form method="post" action="/app/jobs">
+        <label>Title<input name="title" required placeholder="Install access point at site A"></label>
+        <label>Reference<input name="reference" placeholder="JOB-104"></label>
+        <label>Assign employee<select name="subjectId"><option value="">Unassigned</option>${options}</select></label>
+        <button class="button" type="submit">Open job</button>
+      </form>
+    </section>
+    <table class="card"><thead><tr><th>Job</th><th>Employee</th><th>Status</th><th></th></tr></thead>
+    <tbody>${jobs.map((job) => `<tr>
+      <td>${escapeHtml(job.title)}${job.reference ? `<br><small class="muted">${escapeHtml(job.reference)}</small>` : ""}</td>
+      <td>${job.first_name ? escapeHtml(`${job.first_name} ${job.last_name}`) : "Unassigned"}</td>
+      <td>${escapeHtml(job.status)}</td>
+      <td><a class="button quiet" href="/app/jobs/${escapeHtml(job.id)}">Open</a></td>
+    </tr>`).join("") || "<tr><td colspan='4'>No jobs yet.</td></tr>"}</tbody></table>`);
+}
+
+export function jobDetailPage({ user, job, trail, employees = [], notice = "", error = "" }) {
+  const name = job.first_name ? `${job.first_name} ${job.last_name}` : "Unassigned";
+  const options = employees.map((row) => `<option value="${escapeHtml(row.id)}" ${job.subject_id === row.id ? "selected" : ""}>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
+  const canEdit = !["completed", "cancelled"].includes(job.status);
+  return app(user, job.title, `
+    <header class="head"><div><p class="eyebrow">Job record</p><h1>${escapeHtml(job.title)}</h1><p class="muted">${job.reference ? escapeHtml(job.reference) + " · " : ""}Status ${escapeHtml(job.status)} · ${escapeHtml(name)}</p></div>
+      <p class="row"><a class="button quiet" href="/app/jobs">All jobs</a></p></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
+    <section class="stats">${stat("Status", job.status)}${stat("Employee", name)}${stat("Actions", trail.actions.length)}${stat("Evidence", trail.evidence.length)}${stat("Approvals", trail.approvals.length)}</section>
+    ${canEdit && !job.subject_id ? `<section class="card"><h2>Assign employee</h2><form method="post" action="/app/jobs/${escapeHtml(job.id)}/assign"><label>Employee<select name="subjectId" required>${options}</select></label><button class="button" type="submit">Assign</button></form></section>` : ""}
+    ${canEdit && job.subject_id && job.status === "open" ? `<form method="post" action="/app/jobs/${escapeHtml(job.id)}/start"><button class="button" type="submit">Start job</button></form>` : ""}
+    ${canEdit ? `<section class="split">
+      <div class="card"><h2>Add note evidence</h2><form method="post" action="/app/jobs/${escapeHtml(job.id)}/evidence"><input type="hidden" name="kind" value="note"><label>Note<textarea name="note" rows="4" required></textarea></label><button class="button quiet" type="submit">Attach note</button></form></div>
+      <div class="card"><h2>Add photo evidence</h2><form method="post" action="/app/jobs/${escapeHtml(job.id)}/evidence" enctype="multipart/form-data"><input type="hidden" name="kind" value="photo"><label>Photo<input type="file" name="photo" accept="image/*" required></label><button class="button quiet" type="submit">Attach photo</button></form></div>
+    </section>` : ""}
+    ${canEdit && ["open", "in_progress"].includes(job.status) ? `<form method="post" action="/app/jobs/${escapeHtml(job.id)}/request-approval"><button class="button quiet" type="submit">Mark awaiting approval</button></form>` : ""}
+    ${canEdit ? `<section class="card"><h2>Approval</h2><p class="muted">Admin session approval. This is not a Verify-grade face approval.</p>
+      <form method="post" action="/app/jobs/${escapeHtml(job.id)}/approve">
+        <label>Decision<select name="decision" required><option value="approved">Approved · complete job</option><option value="requested_changes">Request changes</option><option value="rejected">Rejected · cancel job</option></select></label>
+        <label>Note<input name="note" placeholder="Optional"></label>
+        <button class="button" type="submit">Record decision</button>
+      </form></section>` : ""}
+    <section class="card"><h2>Trail</h2>
+      <h3>Actions</h3>
+      <table>${trail.actions.map((row) => `<tr><td>${escapeHtml(row.kind)}</td><td>${escapeHtml(row.method || "")}</td><td>${escapeHtml(row.occurred_at)}</td><td>${escapeHtml(row.result)}</td></tr>`).join("") || "<tr><td>No actions yet.</td></tr>"}</table>
+      <h3>Evidence</h3>
+      <table>${trail.evidence.map((row) => `<tr><td>${escapeHtml(row.kind)}</td><td>${escapeHtml(row.payload?.note || row.payload?.filename || row.object_key || "")}</td><td>${escapeHtml(row.captured_at)}</td></tr>`).join("") || "<tr><td>No evidence yet.</td></tr>"}</table>
+      <h3>Approvals</h3>
+      <table>${trail.approvals.map((row) => `<tr><td>${escapeHtml(row.decision)}</td><td>${escapeHtml(row.method)}</td><td>${escapeHtml(row.decided_at)}</td><td>${escapeHtml(row.note || "")}</td></tr>`).join("") || "<tr><td>No approvals yet.</td></tr>"}</table>
+      <h3>Outcomes</h3>
+      <table>${trail.outcomes.map((row) => `<tr><td>${escapeHtml(row.kind)}</td><td>${escapeHtml(row.recorded_at)}</td></tr>`).join("") || "<tr><td>No outcomes yet.</td></tr>"}</table>
+    </section>`);
+}
+
 export function reportsPage({ user, report, month, locked = false, notice = "" }) {
   if (locked) {
     return app(user, "Reports", `<header class="head"><div><h1>Monthly reports</h1><p class="muted">Monthly attendance and payroll reports are a subscription feature. This workspace does not include them.</p></div></header>`);
@@ -341,6 +401,7 @@ export function reportsPage({ user, report, month, locked = false, notice = "" }
       <p class="row"><a class="button" href="/app/reports/export.html?month=${encodeURIComponent(month)}">Branded report</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}">PDF</a><a class="button quiet" href="/app/reports/export.csv?month=${encodeURIComponent(month)}">Excel</a></p></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     <section class="stats">${stat("People", report.rows.length)}${stat("Hours", hours.toFixed(1))}${stat("Late events", report.rows.reduce((sum, row) => sum + (row.lateMinutes > 0 ? 1 : 0), 0))}${stat("Absences", report.rows.reduce((sum, row) => sum + row.absences, 0))}${stat("Status", report.status)}</section>
+    ${(report.assignmentHours || []).length ? `<section class="card"><h2>Hours by job</h2><table><thead><tr><th>Job</th><th>Employee</th><th>Hours</th></tr></thead><tbody>${report.assignmentHours.map((row) => `<tr><td>${escapeHtml(row.title)}${row.reference ? `<br><small class="muted">${escapeHtml(row.reference)}</small>` : ""}</td><td>${escapeHtml(row.subjectName || "")}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td></tr>`).join("")}</tbody></table></section>` : ""}
     ${can(user.role, "reports") ? `<form method="post" action="/app/reports/email"><input type="hidden" name="month" value="${escapeHtml(month)}"><button class="button quiet" type="submit">Email this summary to ${escapeHtml(user.email || user.contact_email || "owner")}</button></form>` : ""}
     <form method="get" action="/app/reports"><label>Month<input type="month" name="month" value="${escapeHtml(month)}"></label><button class="button quiet" type="submit">Open month</button></form>
     <table class="card"><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late</th><th>Absent</th><th>Lunch</th><th>Early</th><th>Estimated net</th></tr></thead>
@@ -442,7 +503,7 @@ function shell(title, body) {
     .split, .stations { display:grid; grid-template-columns:1.2fr .8fr; gap:16px; margin-top:16px; } .stations { grid-template-columns:1fr 1fr; }
     .card { padding:28px; margin-top:16px; } table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:12px 8px; border-bottom:1px solid var(--line); }
     .bars { display:flex; align-items:end; gap:8px; height:140px; } .bars div { flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; height:100%; } .bars span { display:block; width:100%; background:linear-gradient(180deg,#ff3144,#9f1224); border-radius:8px 8px 0 0; min-height:4px; }
-    form { display:grid; gap:12px; max-width:480px; margin-top:18px; } label, .check { display:grid; gap:6px; } input, select { background:rgba(0,0,0,.35); color:white; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font:inherit; }
+    form { display:grid; gap:12px; max-width:480px; margin-top:18px; } label, .check { display:grid; gap:6px; } input, select, textarea { background:rgba(0,0,0,.35); color:white; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font:inherit; }
     .button, button.button { background:linear-gradient(180deg,#ff3144,#9f1224); color:white; border:0; border-radius:16px; padding:12px 18px; font:inherit; text-decoration:none; display:inline-block; box-shadow:0 0 18px rgba(255,42,58,.35); }
     .quiet { background:transparent; border:1px solid rgba(255,42,58,.4); box-shadow:none; } button.text { background:none; border:0; color:var(--muted); padding:16px 0; font:inherit; box-shadow:none; }
     .gate { max-width:560px; margin:0 auto; padding:72px 22px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }

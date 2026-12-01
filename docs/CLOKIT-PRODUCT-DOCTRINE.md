@@ -277,10 +277,10 @@ Technician completes a customer installation:
 
 ### Phase 4 gate (when implementation is explicitly authorised)
 
-- [ ] Schema and APIs for Assignment, Action, Evidence, Approval ship together as a connected record.
-- [ ] Example job flow (assign → start → evidence → approve → complete) works end to end for one tenant.
-- [ ] Historical attendance continues to work without requiring Assignments.
-- [ ] Reports can attribute time to Assignment where present.
+- [x] Schema and APIs for Assignment, Action, Evidence, Approval ship together as a connected record.
+- [x] Example job flow (assign → start → evidence → approve → complete) works end to end for one tenant.
+- [x] Historical attendance continues to work without requiring Assignments.
+- [x] Reports can attribute time to Assignment where present.
 
 ---
 
@@ -310,6 +310,8 @@ Technician completes a customer installation:
 | 2026-12-01 | Doctrine locked; implementation not auto-authorised |
 | 2026-12-01 | Phase 1 started: face match-once ticket, enroll consent enforced server-side, face method flag fix, matcher tests + gallery latency bench |
 | 2026-12-01 | Phase 2 started: Vectorize index `clokit-faces`, pose column, center-first D1 fallback, tenant-filtered candidate query |
+| 2026-12-01 | Phase 3 completed: payment receipt mail, admin branding, branded reports email |
+| 2026-12-01 | Phase 4 authorised and started: connected Assignment / Action / Evidence / Approval / Outcome with clock dual-write and Jobs desk |
 
 ---
 

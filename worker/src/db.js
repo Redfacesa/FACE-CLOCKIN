@@ -1,6 +1,7 @@
 import { classifyFace, suggestedAction } from "./clock.js";
 import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
 import { queryFaceCandidates } from "./face-index.js";
+import { clockDualWriteStatements, soleOpenJobId } from "./ops.js";
 
 export async function kioskSnapshot(db, code) {
   const station = await db
@@ -238,6 +239,7 @@ export async function recordAttendance(db, { employee, station, method, action, 
   }
 
   const id = crypto.randomUUID();
+  const assignmentId = await soleOpenJobId(db, station.company_id, employee.id);
   const statements = [
     db
       .prepare(
@@ -257,6 +259,16 @@ export async function recordAttendance(db, { employee, station, method, action, 
         now.workDate,
         clientEventId ?? null,
       ),
+    ...clockDualWriteStatements(db, {
+      companyId: station.company_id,
+      employeeId: employee.id,
+      assignmentId,
+      stationId: station.id,
+      attendanceEventId: id,
+      action,
+      method,
+      occurredAt: now.iso,
+    }),
   ];
   if (token) {
     statements.push(
@@ -264,7 +276,7 @@ export async function recordAttendance(db, { employee, station, method, action, 
     );
   }
   await db.batch(statements);
-  return { id, event_type: action, method, occurred_at: now.iso, work_date: now.workDate };
+  return { id, event_type: action, method, occurred_at: now.iso, work_date: now.workDate, assignment_id: assignmentId };
 }
 
 export function httpError(message, status, code) {

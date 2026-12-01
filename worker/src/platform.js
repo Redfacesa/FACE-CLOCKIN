@@ -530,7 +530,14 @@ export async function monthlyReport(db, companyId, month, timeZone) {
       today,
     });
   });
-  return { month, status: "estimated", rows, policy };
+  let assignmentHours = [];
+  try {
+    const { assignmentHoursForMonth } = await import("./ops.js");
+    assignmentHours = await assignmentHoursForMonth(db, companyId, month);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "assignment_hours_failed", error: String(error?.message || error) }));
+  }
+  return { month, status: "estimated", rows, policy, assignmentHours };
 }
 
 export async function finalisePayroll(db, companyId, month, timeZone) {
