@@ -82,159 +82,165 @@ const publicStyle = `
   }
 `;
 
+const landingStyle = `
+  :root { color-scheme: dark; --ink:#f6f4f2; --muted:#9e978f; --line:rgba(255,255,255,.12); --red:#ff2a3a; --bg:#070709; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--ink); background:var(--bg); font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.45; overflow-x:hidden; }
+  a { color:inherit; text-decoration:none; }
+  .top { position:fixed; inset:0 0 auto; z-index:6; display:flex; justify-content:space-between; align-items:center; padding:18px 5vw; background:linear-gradient(180deg, rgba(7,7,9,.88), transparent); }
+  .brand { display:flex; gap:10px; align-items:center; letter-spacing:.1em; font-size:13px; font-weight:650; }
+  .brand img { width:36px; height:36px; border-radius:10px; box-shadow:0 0 18px rgba(255,42,58,.5); }
+  .brand em { color:var(--red); font-style:normal; }
+  .brand small { display:block; margin-top:3px; letter-spacing:.16em; color:var(--muted); font-size:9px; font-weight:500; }
+  .nav { display:flex; gap:10px; align-items:center; }
+  .btn { background:linear-gradient(180deg,#ff3144,#9f1224); color:#fff; border:0; border-radius:16px; padding:12px 18px; font:inherit; display:inline-block; box-shadow:0 0 20px rgba(255,42,58,.35); cursor:pointer; }
+  .btn.quiet { background:transparent; border:1px solid rgba(255,255,255,.2); box-shadow:none; }
+  .hero {
+    min-height:100vh; min-height:100dvh; display:grid; place-items:end start; padding:0;
+    position:relative; isolation:isolate;
+    background:
+      radial-gradient(900px 420px at 70% 35%, rgba(255,42,58,.28), transparent 58%),
+      radial-gradient(700px 380px at 15% 80%, rgba(255,42,58,.12), transparent 55%),
+      linear-gradient(180deg, #0a0a0c 0%, #070709 55%, #050506 100%);
+  }
+  .hero-plane { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+  .hero-plane svg { position:absolute; width:min(92vw, 720px); height:auto; right:-4vw; top:8vh; opacity:.9; filter:drop-shadow(0 0 40px rgba(255,42,58,.25)); animation:float 7s ease-in-out infinite; }
+  .scan { position:absolute; left:18%; right:18%; height:2px; background:linear-gradient(90deg, transparent, #fff, transparent); box-shadow:0 0 22px #fff; animation:scan 2.4s ease-in-out infinite alternate; }
+  .pointer { fill:var(--red); filter:drop-shadow(0 0 8px var(--red)); animation:pulse 1.8s ease-in-out infinite; }
+  .hero-copy { position:relative; z-index:2; padding:22vh 5vw 12vh; max-width:38rem; }
+  .hero-mark { margin:0 0 18px; font-size:clamp(42px, 8vw, 92px); letter-spacing:.02em; font-weight:650; line-height:.9; }
+  .hero-mark em { color:var(--red); font-style:normal; }
+  .hero-copy h1 { margin:0 0 14px; font-size:clamp(28px, 4.2vw, 44px); font-weight:560; letter-spacing:-.035em; line-height:1.05; max-width:16ch; }
+  .hero-copy p { margin:0; color:var(--muted); font-size:17px; max-width:34ch; }
+  .actions { display:flex; gap:12px; flex-wrap:wrap; margin-top:28px; }
+  .strip { display:flex; gap:28px; flex-wrap:wrap; padding:28px 5vw; border-top:1px solid var(--line); color:var(--muted); font-size:13px; letter-spacing:.14em; text-transform:uppercase; }
+  .strip strong { display:block; margin-top:6px; color:var(--ink); font-size:18px; letter-spacing:-.02em; text-transform:none; font-weight:560; }
+  .section { padding:72px 5vw; border-top:1px solid var(--line); }
+  .section h2 { margin:0 0 10px; font-size:clamp(28px, 3.4vw, 40px); letter-spacing:-.03em; font-weight:560; max-width:16ch; }
+  .section .one { margin:0 0 28px; color:var(--muted); max-width:40ch; }
+  .flow { display:grid; grid-template-columns:repeat(4, 1fr); gap:0; }
+  .flow article { padding:22px 18px 22px 0; border-right:1px solid var(--line); }
+  .flow article:last-child { border-right:0; padding-right:0; }
+  .flow span { display:block; color:var(--red); letter-spacing:.16em; font-size:11px; margin-bottom:10px; }
+  .flow strong { display:block; font-size:22px; letter-spacing:-.03em; font-weight:560; }
+  .price { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; }
+  .price article { border:1px solid var(--line); border-radius:28px; padding:28px; background:rgba(255,255,255,.03); }
+  .price article.featured { border-color:rgba(255,42,58,.5); box-shadow:0 0 48px rgba(255,42,58,.14); }
+  .price .tag { display:inline-block; margin:0 0 12px; color:#d7ffea; border:1px solid rgba(61,220,132,.4); border-radius:999px; padding:4px 10px; font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
+  .price .kicker { margin:0; color:var(--red); letter-spacing:.16em; text-transform:uppercase; font-size:12px; }
+  .price strong { display:block; margin:10px 0 6px; font-size:clamp(36px, 5vw, 52px); letter-spacing:-.05em; font-variant-numeric:tabular-nums; }
+  .price .dual { color:var(--muted); margin:0 0 16px; }
+  .price .spec { list-style:none; margin:0; padding:0; display:grid; gap:8px; color:var(--muted); font-size:14px; }
+  .price .spec li { display:flex; gap:10px; }
+  .price .spec li::before { content:""; width:6px; height:6px; margin-top:8px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); flex:0 0 auto; }
+  .close { padding:80px 5vw 96px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:24px; align-items:end; flex-wrap:wrap; }
+  .close h2 { margin:0; font-size:clamp(32px, 5vw, 56px); letter-spacing:-.04em; font-weight:560; max-width:10ch; }
+  .foot { color:var(--muted); font-size:13px; padding:0 5vw 28px; }
+  @keyframes scan { from { top:18%; } to { top:72%; } }
+  @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-14px); } }
+  @keyframes pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
+  @media (max-width:860px) {
+    .top, .hero-copy, .strip, .section, .close, .foot { padding-left:18px; padding-right:18px; }
+    .hero-plane svg { right:-18vw; top:4vh; width:110vw; opacity:.55; }
+    .hero-copy { padding-top:28vh; padding-bottom:10vh; }
+    .flow, .price { grid-template-columns:1fr; }
+    .flow article { border-right:0; border-bottom:1px solid var(--line); padding:18px 0; }
+    .actions .btn { width:100%; text-align:center; }
+  }
+`;
+
 export function landingPage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${BRAND.product}</title><style>${publicStyle}</style></head><body>
-    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em><small>${BRAND.poweredBy}</small></span></a><nav><a href="#how">How it works</a><a href="#security">Security</a><a href="#pricing">Pricing</a><a class="btn quiet" href="/login">Business login</a><a class="btn" href="/signup">Register your business</a></nav></header>
-    <main>
-      <section class="hero">
-        <div>
-          <p class="status"><span class="pulse"></span> BIOMETRIC STACK · ONLINE</p>
-          <h1>Your workforce. Accounted for. In real time.</h1>
-          <p class="lead">${BRAND.tagline}. Face match, NFC, QR, stations, hours and payroll-ready records in one configurable identity engine. Built for South Africa and international teams.</p>
-          <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#pricing">View pricing</a></div>
-          <div class="methods">
-            <article class="method"><span>Biometric</span><strong>Face</strong><p>Live match at the station.</p></article>
-            <article class="method"><span>Tap</span><strong>NFC</strong><p>A card linked to the same person.</p></article>
-            <article class="method"><span>Scan</span><strong>QR</strong><p>A pass that still needs a PIN.</p></article>
-          </div>
-        </div>
-        <div class="device" id="demo">
-          <div class="device-bar"><span class="status"><span class="pulse"></span> LIVE DEMO</span><strong id="hero-clock">--:--</strong></div>
-          <div class="visor" aria-hidden="true">
-            <svg class="mesh" viewBox="0 0 200 240">
-              <ellipse cx="100" cy="108" rx="46" ry="62" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.4"/>
-              <path d="M62 104 Q78 96 90 104" fill="none" stroke="#fff" stroke-width="1.2"/>
-              <path d="M110 104 Q122 96 138 104" fill="none" stroke="#fff" stroke-width="1.2"/>
-              <path d="M100 112 V138" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.2"/>
-              <path d="M84 156 Q100 168 116 156" fill="none" stroke="#fff" stroke-width="1.2"/>
-              <path d="M70 78 Q100 58 130 78" fill="none" stroke="rgba(255,90,90,.9)" stroke-width="1.2"/>
-              <circle cx="78" cy="108" r="2" fill="#fff"/><circle cx="122" cy="108" r="2" fill="#fff"/>
-            </svg>
-            <span class="scan" id="demo-scan"></span>
-          </div>
-          <div class="demo-copy">
-            <p class="demo-kicker" id="demo-kicker">Demonstration</p>
-            <h3 id="demo-title">Identity verification</h3>
-            <p id="demo-body">A preview of the employee clocking experience. This is not a live attendance record.</p>
-            <span class="chip" id="demo-chip">Face recognition</span>
-          </div>
-          <div class="demo-nav" id="demo-nav"></div>
-        </div>
-      </section>
-      <section class="section" id="how">
-        <p class="kicker">How the technology works</p>
-        <h2>Four steps. One attendance record.</h2>
-        <p class="lead">Tap a step. The panel is a demonstration of the product, not a clocking of a real employee.</p>
-        <div class="stage" id="stage">
-          <p class="demo-kicker" id="stage-kicker">01 Biometric registration</p>
-          <h3 id="stage-title">360 facial capture</h3>
-          <p id="stage-body">The owner registers a face with consent. The camera stays visible. Landmarks follow the jaw, eyes, nose and mouth. Five angles build the template.</p>
-          <div class="scan" id="stage-scan"></div>
-        </div>
-        <div class="stage-nav" id="stage-nav"></div>
-      </section>
-      <section class="section" id="security">
-        <p class="kicker">Access control</p>
-        <h2>A code identifies. It does not clock anyone in.</h2>
-        <div class="grid">
-          <article class="card"><h3>Face</h3><p>The live face is compared with that company’s templates. A failed match does not keep the previous person’s name.</p></article>
-          <article class="card"><h3>NFC</h3><p>The card stores a random link, not a name or ID number. A lost card can be deactivated.</p></article>
-          <article class="card"><h3>QR pass</h3><p>Each employee can hold a personal QR. It is a random, revocable token. The station still asks for that employee’s PIN before it records attendance.</p></article>
-          <article class="card"><h3>One record</h3><p>Face, card and QR all write the same clock-in or clock-out. Hours, lateness and overtime are read from that record.</p></article>
-        </div>
-      </section>
-      <section class="section" id="pricing">
-        <p class="kicker">Commercial</p>
-        <h2>Setup and maintenance. Full stack included.</h2>
-        <p class="lead">One setup fee unlocks the business. Monthly maintenance keeps cards, QR, reviews and payroll reports running. Prices in rand and US dollars for national and international teams.</p>
-        <div class="price">
-          <article class="featured">
-            <span class="tag">Required</span>
-            <p class="kicker" style="margin:0">Business setup</p>
-            <strong class="mono-price">${PRICING.setupZar}</strong>
-            <p class="dual">${PRICING.setupUsd} USD · one-time via Paystack</p>
-            <p>Paid after email verification. Red Face then verifies ownership and unlocks live clocking.</p>
-            <ul class="spec">${packageIncludesHtml(escapeHtml)}</ul>
-          </article>
-          <article>
-            <p class="kicker" style="margin:0">Monthly maintenance</p>
-            <strong class="mono-price">${PRICING.subUsd}</strong>
-            <p class="dual">${subscriptionProductLabel()}</p>
-            <p>Keeps the workspace live: NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports.</p>
-            <ul class="spec">
-              <li>Same inclusions every month while the plan is active</li>
-              <li>Red Face internal accounts stay complimentary</li>
-              <li>Extra NFC cards available at ${PRICING.cardZar} each when you need more</li>
-            </ul>
-          </article>
-        </div>
-      </section>
-      <section class="section">
-        <h2>Deploy the station. Clock the shift.</h2>
-        <p class="lead">Register the business, complete setup payment, pass verification, then put people on face, card or QR.</p>
-        <p><a class="btn" href="/signup">Register your business</a></p>
-      </section>
-    </main>
-    <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${BRAND.product}</title><style>${landingStyle}</style></head><body>
+    <header class="top">
+      <a class="brand" href="/"><img src="${BRAND.logoUrl}" width="36" height="36" alt="${BRAND.product}"><span>CLOK <em>IT</em><small>${BRAND.poweredBy}</small></span></a>
+      <nav class="nav"><a class="btn quiet" href="/login">Login</a><a class="btn" href="/signup">Register</a></nav>
+    </header>
+    <section class="hero">
+      <div class="hero-plane" aria-hidden="true">
+        <svg viewBox="0 0 200 240">
+          <ellipse cx="100" cy="108" rx="48" ry="64" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>
+          <path d="M60 102 Q78 92 92 102" fill="none" stroke="#fff" stroke-width="1.1"/>
+          <path d="M108 102 Q122 92 140 102" fill="none" stroke="#fff" stroke-width="1.1"/>
+          <path d="M100 110 V142" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.1"/>
+          <path d="M82 158 Q100 172 118 158" fill="none" stroke="#fff" stroke-width="1.1"/>
+          <path d="M68 74 Q100 52 132 74" fill="none" stroke="rgba(255,42,58,.95)" stroke-width="1.3"/>
+          <circle class="pointer" cx="78" cy="106" r="3"/><circle class="pointer" cx="122" cy="106" r="3"/>
+          <circle class="pointer" cx="100" cy="148" r="2.5"/>
+        </svg>
+        <span class="scan"></span>
+      </div>
+      <div class="hero-copy">
+        <p class="hero-mark">CLOK <em>IT</em></p>
+        <h1>Proof of who showed up.</h1>
+        <p>Face, NFC, QR, or PIN. One identity. One record.</p>
+        <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#pricing">Pricing</a></div>
+      </div>
+    </section>
+    <div class="strip" aria-hidden="true">
+      <div>Face<strong id="beat-face">Match</strong></div>
+      <div>NFC<strong id="beat-nfc">Tap</strong></div>
+      <div>QR<strong id="beat-qr">Scan</strong></div>
+      <div>Record<strong id="beat-time">--:--</strong></div>
+    </div>
+    <section class="section" id="how">
+      <h2>Station to report.</h2>
+      <p class="one">Register once. Clock with any method. Hours follow.</p>
+      <div class="flow">
+        <article><span>01</span><strong>Enroll</strong></article>
+        <article><span>02</span><strong>Verify</strong></article>
+        <article><span>03</span><strong>Clock</strong></article>
+        <article><span>04</span><strong>Report</strong></article>
+      </div>
+    </section>
+    <section class="section" id="pricing">
+      <h2>Setup unlocks it.</h2>
+      <p class="one">Pay once. Red Face verifies. Maintenance keeps cards, QR, reviews and reports running.</p>
+      <div class="price">
+        <article class="featured">
+          <span class="tag">Required</span>
+          <p class="kicker">Business setup</p>
+          <strong>${PRICING.setupZar}</strong>
+          <p class="dual">${PRICING.setupUsd} · one-time</p>
+          <ul class="spec">${packageIncludesHtml(escapeHtml)}</ul>
+        </article>
+        <article>
+          <p class="kicker">Monthly</p>
+          <strong>${PRICING.subUsd}</strong>
+          <p class="dual">${subscriptionProductLabel()}</p>
+          <ul class="spec">
+            <li>Same package while active</li>
+            <li>Red Face accounts complimentary</li>
+            <li>Extra NFC cards at ${PRICING.cardZar}</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+    <section class="close">
+      <h2>Put a station on the floor.</h2>
+      <a class="btn" href="/signup">Register your business</a>
+    </section>
+    <p class="foot">© ${BRAND.company}. Licensed software.</p>
     <script>
-      const frames = [
-        ["Arrive", "08:02", "An employee stands at the station.", "Face recognition"],
-        ["Scanning", "Face aligned", "The frame follows the live face. A stranger is not named.", "Tracking"],
-        ["Clocked in", "Recorded", "The match is saved for this company only.", "Clocked in"],
-        ["NFC", "Card read", "The same person can tap a registered card.", "NFC"],
-        ["QR pass", "PIN next", "The pass identifies them. Their PIN confirms the punch.", "QR + PIN"],
-        ["Clocked out", "17:06", "The day closes on the same attendance record.", "Clocked out"]
+      const beats = [
+        ["Match", "Tap", "Scan"],
+        ["Locked", "Ready", "PIN"],
+        ["In", "Held", "Out"]
       ];
-      const stages = [
-        ["01 Biometric registration", "360 facial capture", "The owner registers a face with consent. The camera stays visible. Landmarks follow the jaw, eyes, nose and mouth. Five angles build the template.", true],
-        ["02 NFC identification", "Tap a registered card", "The card carries a random link. The station reads it and asks the employee to confirm clock-in or clock-out.", false],
-        ["03 Clock in and out", "Attendance recorded", "The station shows the time and a clear success state. The punch is the record, whichever method they used.", false],
-        ["04 Workforce view", "Hours and activity", "The owner sees who is in, out, late or absent, then working hours and overtime from those punches.", false]
-      ];
-      const nav = document.querySelector("#demo-nav");
-      const stageNav = document.querySelector("#stage-nav");
-      let index = 0;
-      let stageIndex = 0;
-      frames.forEach((frame, frameIndex) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = frame[0];
-        button.onclick = () => show(frameIndex);
-        nav.appendChild(button);
-      });
-      stages.forEach((frame, frameIndex) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = frame[0].slice(0, 2);
-        button.onclick = () => showStage(frameIndex);
-        stageNav.appendChild(button);
-      });
-      function show(next) {
-        index = next;
-        const frame = frames[index];
-        document.querySelector("#demo-kicker").textContent = frame[0];
-        document.querySelector("#demo-title").textContent = frame[1];
-        document.querySelector("#demo-body").textContent = frame[2];
-        document.querySelector("#demo-chip").textContent = frame[3];
-        [...nav.children].forEach((button, buttonIndex) => button.classList.toggle("on", buttonIndex === index));
+      let i = 0;
+      const face = document.querySelector("#beat-face");
+      const nfc = document.querySelector("#beat-nfc");
+      const qr = document.querySelector("#beat-qr");
+      const clock = document.querySelector("#beat-time");
+      function tick() {
+        const row = beats[i % beats.length];
+        face.textContent = row[0];
+        nfc.textContent = row[1];
+        qr.textContent = row[2];
+        clock.textContent = new Intl.DateTimeFormat("en-ZA", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+        i += 1;
       }
-      function showStage(next) {
-        stageIndex = next;
-        const frame = stages[stageIndex];
-        document.querySelector("#stage-kicker").textContent = frame[0];
-        document.querySelector("#stage-title").textContent = frame[1];
-        document.querySelector("#stage-body").textContent = frame[2];
-        document.querySelector("#stage-scan").hidden = !frame[3];
-        [...stageNav.children].forEach((button, buttonIndex) => button.classList.toggle("on", buttonIndex === stageIndex));
-      }
-      function paintClock() {
-        document.querySelector("#hero-clock").textContent = new Intl.DateTimeFormat("en-ZA", { hour: "2-digit", minute: "2-digit" }).format(new Date());
-      }
-      show(0);
-      showStage(0);
-      paintClock();
-      setInterval(() => show((index + 1) % frames.length), 2600);
-      setInterval(paintClock, 1000);
+      tick();
+      setInterval(tick, 2200);
     </script>
   </body></html>`;
 }
