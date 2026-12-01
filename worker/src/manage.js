@@ -135,15 +135,19 @@ export function activatedPage() {
 
 export function overviewPage({ user, board, workDate }) {
   const max = Math.max(1, ...board.week.map((day) => day.punches));
+  const paid = Boolean(user.paid_at);
+  const active = user.company_status === "active";
   return app(user, "Overview", `
-    <header class="head"><div><p class="eyebrow">Live attendance</p><h1>${escapeHtml(user.company_name)}</h1><p class="muted">${escapeHtml(workDate)}</p></div></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(user.company_name)}</h1><p class="muted">${escapeHtml(workDate)} · identity-powered attendance</p></div>
+      <p class="row"><a class="button" href="/app/employees">Add people</a><a class="button quiet" href="/app/stations">Stations</a><a class="button quiet" href="/app/reports">Reports</a></p></header>
     <section class="stats">
+      ${stat("Workspace", active ? "Active" : escapeHtml(user.company_status || "Pending"))}
+      ${stat("Setup", paid ? "Paid" : "Due")}
       ${stat("Employees", board.rows.length)}
       ${stat("Clocked in", board.clockedIn)}
-      ${stat("Clocked out", board.clockedOut)}
-      ${stat("Absent", board.absent)}
       ${stat("Late", board.late)}
     </section>
+    ${active ? "" : `<section class="card"><p class="eyebrow">Access pipeline</p><h2>Workspace not open yet</h2><p class="muted">${paid ? "Setup is paid. Red Face still needs to approve before stations go live." : "Pay setup on Billing, then Red Face reviews and unlocks."}</p><p class="row">${paid ? "" : `<a class="button" href="/app/billing">Pay setup</a>`}<a class="button quiet" href="/app/settings">Company details</a></p></section>`}
     <section class="split">
       <div class="card">
         <h2>Live attendance</h2>
@@ -325,15 +329,19 @@ export function leavePage({ user, leave, employees, error = "" }) {
     </form>`);
 }
 
-export function reportsPage({ user, report, month, locked = false }) {
+export function reportsPage({ user, report, month, locked = false, notice = "" }) {
   if (locked) {
     return app(user, "Reports", `<header class="head"><div><h1>Monthly reports</h1><p class="muted">Monthly attendance and payroll reports are a subscription feature. This workspace does not include them.</p></div></header>`);
   }
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const policy = report.policy;
+  const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
   return app(user, "Reports", `
-    <header class="head"><div><h1>${escapeHtml(month)}</h1><p class="muted">${report.status === "finalised" ? "Finalised estimate. This snapshot is locked and is still not a wage payment." : "Estimated from attendance. It is not legally finalised payroll and no money is transferred."}</p></div>
-      <p class="row"><a class="button" href="/app/reports/export.html?month=${encodeURIComponent(month)}">Designed report</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}">PDF</a><a class="button quiet" href="/app/reports/export.csv?month=${encodeURIComponent(month)}">Excel</a></p></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(month)}</h1><p class="muted">${report.status === "finalised" ? "Finalised estimate. This snapshot is locked and is still not a wage payment." : "Estimated from attendance. It is not legally finalised payroll and no money is transferred."}</p></div>
+      <p class="row"><a class="button" href="/app/reports/export.html?month=${encodeURIComponent(month)}">Branded report</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}">PDF</a><a class="button quiet" href="/app/reports/export.csv?month=${encodeURIComponent(month)}">Excel</a></p></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    <section class="stats">${stat("People", report.rows.length)}${stat("Hours", hours.toFixed(1))}${stat("Late events", report.rows.reduce((sum, row) => sum + (row.lateMinutes > 0 ? 1 : 0), 0))}${stat("Absences", report.rows.reduce((sum, row) => sum + row.absences, 0))}${stat("Status", report.status)}</section>
+    ${can(user.role, "reports") ? `<form method="post" action="/app/reports/email"><input type="hidden" name="month" value="${escapeHtml(month)}"><button class="button quiet" type="submit">Email this summary to ${escapeHtml(user.email || user.contact_email || "owner")}</button></form>` : ""}
     <form method="get" action="/app/reports"><label>Month<input type="month" name="month" value="${escapeHtml(month)}"></label><button class="button quiet" type="submit">Open month</button></form>
     <table class="card"><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late</th><th>Absent</th><th>Lunch</th><th>Early</th><th>Estimated net</th></tr></thead>
     <tbody>${report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}m</td><td>${row.absences}</td><td>${row.lunchMinutes}m</td><td>${row.earlyMinutes}m</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("") || "<tr><td>No employees.</td></tr>"}</tbody></table>
@@ -361,7 +369,7 @@ export function billingPage({ user, subscription, used, notice = "" }) {
   const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
   const includes = `<ul>${PACKAGE_INCLUDES.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
   return app(user, "Billing", `
-    <header class="head"><div><h1>Billing</h1><p class="muted">Setup ${setupProductLabel()} unlocks the business. Maintenance ${subscriptionProductLabel()} keeps NFC cards, business cards, Google review, QR clock-in, and monthly employee time plus salary reports running. Red Face accounts stay complimentary.</p></div></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Billing</h1><p class="muted">Pay setup → Red Face approves → access opens. Setup ${setupProductLabel()} unlocks review. Maintenance ${subscriptionProductLabel()} keeps NFC cards, business cards, Google review, QR clock-in, and monthly reports running. Red Face accounts stay complimentary.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     <section class="stats">${stat("Setup", paid ? "Paid" : "Due")}${stat("Plan", subscribed ? "Business" : "Pending")}${stat("Employee limit", String(limit))}${stat("Active employees", used)}${stat("Maintenance", subscribed ? subscriptionProductLabel() : "Not active")}</section>
     <section class="card"><p class="eyebrow">Package includes</p>${includes}</section>
@@ -408,7 +416,12 @@ function labelState(state) {
 
 function app(user, title, body) {
   const links = NAV.filter(([, , action]) => can(user.role, action));
-  return shell(`${title} · ${user.company_name}`, `<div class="app"><aside><p class="mark">${BRAND.productHtml}</p><p class="sub">MISSION CONTROL</p><strong>${escapeHtml(user.company_name)}</strong><nav>${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav><form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form></aside><main>${body}</main></div>`);
+  return shell(`${title} · ${user.company_name}`, `<div class="app"><aside>
+      <a class="brand-lock" href="/app"><img src="${BRAND.logoUrl}" width="36" height="36" alt="${BRAND.product}"><span>${BRAND.productHtml}<small>WORKFORCE</small></span></a>
+      <strong>${escapeHtml(user.company_name)}</strong>
+      <nav>${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav>
+      <form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form>
+    </aside><main>${body}</main></div>`);
 }
 
 function shell(title, body) {
@@ -416,8 +429,12 @@ function shell(title, body) {
     :root { color-scheme: dark; --bg:#070709; --panel:rgba(255,255,255,.045); --ink:#f6f4f2; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --red:#ff2a3a; --good:#3ddc84; }
     * { box-sizing: border-box; } body { margin:0; color:var(--ink); font-family: "Avenir Next", "Segoe UI", sans-serif; line-height:1.45; background:radial-gradient(700px 240px at 0 0, rgba(255,42,58,.35), transparent 60%), radial-gradient(640px 220px at 100% 0, rgba(255,42,58,.18), transparent 62%), var(--bg); }
     a { color: white; } .mark { letter-spacing:.16em; font-size:14px; margin:0; } .mark em { color:var(--red); font-style:normal; } .sub { letter-spacing:.22em; color:var(--muted); font-size:11px; margin:4px 0 18px; }
+    .brand-lock { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; margin:0 0 18px; letter-spacing:.08em; font-size:13px; font-weight:650; }
+    .brand-lock img { width:36px; height:36px; border-radius:10px; box-shadow:0 0 16px rgba(255,42,58,.4); }
+    .brand-lock span { display:grid; gap:3px; } .brand-lock em { color:var(--red); font-style:normal; }
+    .brand-lock small { letter-spacing:.16em; color:var(--muted); font-size:10px; font-weight:500; }
     .app { display:grid; grid-template-columns:250px 1fr; min-height:100vh; } aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:28px 22px; }
-    aside a { display:block; color:var(--muted); text-decoration:none; padding:10px 12px; border-radius:14px; } aside a:hover { color:white; background:rgba(255,42,58,.12); } main { padding:36px 32px 72px; }
+    aside nav a { display:block; color:var(--muted); text-decoration:none; padding:10px 12px; border-radius:14px; } aside nav a:hover { color:white; background:rgba(255,42,58,.12); } main { padding:36px 32px 72px; }
     h1 { font-weight:560; letter-spacing:-.04em; margin:0; font-size:clamp(32px, 4vw, 48px); } h2 { font-weight:560; letter-spacing:-.03em; margin:0 0 8px; } .muted, .eyebrow { color:var(--muted); } .eyebrow { text-transform:uppercase; letter-spacing:.16em; font-size:12px; margin:0 0 8px; color:var(--red); }
     .head { display:flex; justify-content:space-between; gap:18px; align-items:end; margin-bottom:28px; }
     .stats { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; } .stat, .card { background:var(--panel); border:1px solid var(--line); border-radius:22px; box-shadow:0 0 0 1px rgba(255,42,58,.08), 0 18px 40px rgba(0,0,0,.28); }

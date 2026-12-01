@@ -1,3 +1,4 @@
+import { BRAND } from "./brand.js";
 import { minutesInZone } from "./clock.js";
 
 export const DEFAULT_POLICY = {
@@ -128,17 +129,36 @@ export function reportCsv(report) {
 }
 
 export function reportHtml({ report, company }) {
+  const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
   const rows = report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}<br><small>${escapeHtml(row.number)}</small></td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}</td><td>${row.absences}</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(company)} ${escapeHtml(report.month)}</title><style>
-    body { margin:0; font-family:Georgia,serif; color:#1c1c1c; background:#fff; }
-    header { background:#111; color:#fff; padding:36px 40px; }
-    header em { color:#ff2a3a; font-style:normal; }
-    main { padding:32px 40px; }
-    table { width:100%; border-collapse:collapse; }
-    th { text-align:left; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#666; border-bottom:2px solid #111; }
-    td { padding:12px 8px; border-bottom:1px solid #eee; }
-    small { color:#666; }
-  </style></head><body><header><p>CLOK <em>IT</em></p><h1>${escapeHtml(company)}</h1><p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. This is not a wage payment.</p></header><main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td>No employees.</td></tr>"}</tbody></table></main></body></html>`;
+    :root { --ink:#14110f; --muted:#6b6560; --line:#e8e2db; --red:#ff2a3a; --paper:#fbf8f4; }
+    body { margin:0; font-family:"Iowan Old Style",Palatino,"Palatino Linotype",Georgia,serif; color:var(--ink); background:var(--paper); }
+    header { background:linear-gradient(145deg,#0c0b0a 0%,#1a1513 55%,#2a1214 100%); color:#f6f4f2; padding:40px 44px 36px; }
+    .brand { display:flex; gap:12px; align-items:center; margin:0 0 22px; letter-spacing:.12em; font-size:13px; font-weight:650; font-family:ui-sans-serif,system-ui,sans-serif; }
+    .brand img { width:40px; height:40px; border-radius:10px; box-shadow:0 0 18px rgba(255,42,58,.45); }
+    .brand em { color:var(--red); font-style:normal; }
+    .brand small { display:block; margin-top:4px; letter-spacing:.16em; color:#8f8880; font-size:10px; font-weight:500; }
+    h1 { margin:0 0 8px; font-size:34px; letter-spacing:-.03em; font-weight:600; }
+    header p { margin:0; color:#b7b1ab; font-size:15px; line-height:1.5; max-width:42rem; }
+    .meta { display:flex; flex-wrap:wrap; gap:18px 28px; margin:22px 0 0; font-family:ui-sans-serif,system-ui,sans-serif; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:#cfc8c0; }
+    .meta strong { display:block; margin-top:4px; font-size:18px; letter-spacing:0; text-transform:none; color:#fff; }
+    main { padding:36px 44px 56px; }
+    table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); }
+    th { text-align:left; font-family:ui-sans-serif,system-ui,sans-serif; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); border-bottom:2px solid var(--ink); padding:14px 12px; background:#f3efe9; }
+    td { padding:14px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+    small { color:var(--muted); font-family:ui-sans-serif,system-ui,sans-serif; }
+    footer { padding:0 44px 40px; color:var(--muted); font-size:13px; line-height:1.5; }
+  </style></head><body>
+  <header>
+    <div class="brand"><img src="${BRAND.logoUrl}" width="40" height="40" alt="${escapeHtml(BRAND.product)}"><span>CLOK <em>IT</em><small>WORKFORCE REPORT</small></span></div>
+    <h1>${escapeHtml(company)}</h1>
+    <p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. Built from clock events. This is not a wage payment.</p>
+    <div class="meta"><div>People<strong>${report.rows.length}</strong></div><div>Hours<strong>${hours.toFixed(1)}</strong></div><div>Status<strong>${escapeHtml(report.status)}</strong></div></div>
+  </header>
+  <main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td colspan='6'>No employees.</td></tr>"}</tbody></table></main>
+  <footer>Clok It by Red Face · attendance proof for ${escapeHtml(company)}. Estimates only.</footer>
+  </body></html>`;
 }
 
 function escapeHtml(value) {

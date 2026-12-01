@@ -7,7 +7,7 @@ if (!token || !account) {
   process.exit(1);
 }
 
-const files = ["src/index.js", "src/clock.js", "src/crypto.js", "src/db.js", "src/page.js", "src/auth.js", "src/platform.js", "src/manage.js", "src/mail.js", "src/mail-templates.js", "src/brand.js", "src/brand-assets.js", "src/faceui.js", "src/payroll.js", "src/site.js", "src/pricing.js", "vendor/uqr.mjs"];
+const files = ["src/index.js", "src/clock.js", "src/crypto.js", "src/db.js", "src/page.js", "src/auth.js", "src/platform.js", "src/manage.js", "src/mail.js", "src/mail-templates.js", "src/brand.js", "src/brand-assets.js", "src/faceui.js", "src/face-index.js", "src/payroll.js", "src/site.js", "src/pricing.js", "vendor/uqr.mjs"];
 const secretFile = readFileSync(new URL("../.dev.vars", import.meta.url), "utf8");
 const sessionSecret = secretFile.match(/^SESSION_SECRET=(.*)$/m)?.[1];
 const smtpPassword = secretFile.match(/^SMTP_PASSWORD=(.*)$/m)?.[1];
@@ -24,6 +24,7 @@ const metadata = {
   bindings: [
     { type: "d1", name: "DB", id: "59bf54cc-c7df-4386-8e8c-800ac07c8c73" },
     { type: "r2_bucket", name: "FILES", bucket_name: "tryclockin-files" },
+    { type: "vectorize", name: "FACE_INDEX", index_name: "clokit-faces" },
     { type: "secret_text", name: "SESSION_SECRET", text: sessionSecret },
     { type: "secret_text", name: "SMTP_USER", text: "info@redface.co.za" },
     ...(smtpPassword ? [{ type: "secret_text", name: "SMTP_PASSWORD", text: smtpPassword }] : []),

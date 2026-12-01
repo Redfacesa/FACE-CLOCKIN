@@ -380,10 +380,11 @@ export async function saveFaceTemplate(db, companyId, employeeId, samples) {
   ];
   for (const sample of captured) {
     statements.push(db.prepare(
-      "INSERT INTO face_templates (id, company_id, employee_id, descriptor, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)",
-    ).bind(crypto.randomUUID(), companyId, employeeId, JSON.stringify(sample.descriptor), now));
+      "INSERT INTO face_templates (id, company_id, employee_id, descriptor, status, created_at, pose) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+    ).bind(crypto.randomUUID(), companyId, employeeId, JSON.stringify(sample.descriptor), now, sample.pose));
   }
   await db.batch(statements);
+  return captured;
 }
 
 export async function deleteFace(db, companyId, employeeId) {

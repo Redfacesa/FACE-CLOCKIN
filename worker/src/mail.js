@@ -2,6 +2,8 @@ import { BRAND } from "./brand.js";
 import {
   adminLinkMailHtml,
   escapeHtml,
+  paymentReceivedMailHtml,
+  reportMailHtml,
   signupAlertMailHtml,
   verificationMailHtml,
 } from "./mail-templates.js";
@@ -59,6 +61,54 @@ export async function sendSignupAlert(env, { companyName, ownerName, email, busi
     subject: `New business application: ${companyName}`,
     text,
     html: signupAlertMailHtml({ companyName, ownerName, email, businessType, reviewLink }),
+  });
+}
+
+export async function sendPaymentReceivedEmail(env, { to, companyName, amountLabel, reference }) {
+  const text = [
+    `Payment received for ${companyName} on ${BRAND.product}.`,
+    "",
+    `Amount: ${amountLabel}`,
+    `Reference: ${reference || "Paystack"}`,
+    "",
+    "Red Face will review documents and unlock the workspace.",
+    `Sign in: ${BRAND.siteUrl}/login`,
+    "",
+    "Keep this email as your receipt. You do not need to forward it unless asked.",
+    "",
+    BRAND.company,
+  ].join("\n");
+  await mailApiSend(env, {
+    to,
+    displayName: BRAND.product,
+    subject: `Payment received · ${companyName}`,
+    text,
+    html: paymentReceivedMailHtml({ companyName, amountLabel, reference, reviewPending: true }),
+  });
+}
+
+export async function sendMonthlyReportEmail(env, { to, companyName, periodLabel, summaryRows, reportUrl }) {
+  const text = [
+    `${companyName} · ${periodLabel}`,
+    "",
+    ...summaryRows.map(([label, value]) => `${label}: ${value}`),
+    "",
+    reportUrl ? `Open reports: ${reportUrl}` : "",
+    "",
+    BRAND.company,
+  ].join("\n");
+  await mailApiSend(env, {
+    to,
+    displayName: BRAND.product,
+    subject: `${companyName} · ${periodLabel}`,
+    text,
+    html: reportMailHtml({
+      companyName,
+      periodLabel,
+      summaryRows,
+      ctaHref: reportUrl,
+      ctaLabel: "Open reports in Clok It",
+    }),
   });
 }
 

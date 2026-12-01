@@ -32,7 +32,7 @@ import {
   stationsPage,
   verifyPage,
 } from "./manage.js";
-import { sendAdminLink, sendSignupAlert, sendVerificationEmail } from "./mail.js";
+import { sendAdminLink, sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
 import { isComplimentaryEmail, PRICING, setupProductLabel } from "./pricing.js";
@@ -446,6 +446,12 @@ async function dashboard(request, env, url) {
   if (faceDelete && request.method === "POST") {
     guard("face");
     await deleteFace(env.DB, user.company_id, faceDelete[1]);
+    try {
+      const { deleteFaceVectors } = await import("./face-index.js");
+      await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceDelete[1] });
+    } catch (error) {
+      console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
+    }
     return redirect(`/app/employees/${faceDelete[1]}`);
   }
   const payMatch = path.match(/^\/app\/employees\/([^/]+)\/pay$/);
@@ -461,7 +467,14 @@ async function dashboard(request, env, url) {
     guard("face");
     const body = await request.json();
     if (body.consent !== true) throw httpError("Confirm biometric consent before saving a face template.", 400, "consent_required");
-    await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
+    const captured = await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
+    try {
+      const { upsertFaceVectors, deleteFaceVectors } = await import("./face-index.js");
+      await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1] });
+      await upsertFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1], samples: captured });
+    } catch (error) {
+      console.log(JSON.stringify({ event: "face_index_upsert_failed", error: String(error?.message || error) }));
+    }
     return json({ ok: true });
   }
 
@@ -592,6 +605,30 @@ async function dashboard(request, env, url) {
       await finalisePayroll(env.DB, user.company_id, String(form.get("month") || requested), user.timezone);
       return redirect(`/app/reports?month=${encodeURIComponent(String(form.get("month") || requested))}`);
     }
+    if (path === "/app/reports/email" && request.method === "POST") {
+      const form = await request.formData();
+      const month = String(form.get("month") || requested);
+      const report = await monthlyReport(env.DB, user.company_id, month, user.timezone);
+      const to = user.email || user.contact_email;
+      if (!to) throw httpError("No owner email on this account.", 400, "missing_email");
+      const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
+      const lateEvents = report.rows.reduce((sum, row) => sum + (row.lateMinutes > 0 ? 1 : 0), 0);
+      const absences = report.rows.reduce((sum, row) => sum + row.absences, 0);
+      await sendMonthlyReportEmail(env, {
+        to,
+        companyName: user.company_name,
+        periodLabel: `${month} · ${report.status}`,
+        summaryRows: [
+          ["People", String(report.rows.length)],
+          ["Hours", hours.toFixed(1)],
+          ["Late events", String(lateEvents)],
+          ["Absences", String(absences)],
+          ["Status", report.status],
+        ],
+        reportUrl: `${url.origin}/app/reports?month=${encodeURIComponent(month)}`,
+      });
+      return redirect(`/app/reports?month=${encodeURIComponent(month)}&mailed=1`);
+    }
     const report = await monthlyReport(env.DB, user.company_id, requested, user.timezone);
     if (path === "/app/reports/export.csv") {
       return new Response(reportCsv(report), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="attendance-${requested}.csv"` } });
@@ -602,7 +639,8 @@ async function dashboard(request, env, url) {
     if (path === "/app/reports/export.html") {
       return new Response(reportHtml({ report, company: user.company_name }), { headers: { "content-type": "text/html; charset=utf-8" } });
     }
-    return html(reportsPage({ user, report, month: requested }));
+    const notice = url.searchParams.get("mailed") === "1" ? "Summary emailed to the owner address." : "";
+    return html(reportsPage({ user, report, month: requested, notice }));
   }
   if (path === "/app/billing/checkout" && request.method === "POST") {
     guard("billing");
@@ -664,7 +702,7 @@ async function qrStatus(token, env) {
 
 async function identify(request, env) {
   const body = await request.json();
-  const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET);
+  const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
   const latest = await latestEvent(env.DB, resolved.employee.id, resolved.station.company_id);
   const local = latest ? zonedNow(new Date(latest.occurred_at), resolved.station.timezone) : null;
   const hasFace = body.method === "face" ? true : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
@@ -688,7 +726,7 @@ async function identify(request, env) {
 
 async function clock(request, env) {
   const body = await request.json();
-  const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET);
+  const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
   if (body.method === "qr") {
     if (!body.pin) throw httpError("Enter the employee PIN. A QR pass does not record attendance by itself.", 401, "pin_required");
     const pinCheck = await resolveEmployee(env.DB, {
@@ -696,7 +734,7 @@ async function clock(request, env) {
       stationId: body.stationId,
       employeeId: resolved.employee.id,
       pin: body.pin,
-    }, env.SESSION_SECRET);
+    }, env.SESSION_SECRET, env.FACE_INDEX);
     if (pinCheck.employee.id !== resolved.employee.id) throw httpError("That PIN does not match this pass.", 401, "pin_rejected");
   }
   const now = zonedNow(new Date(), resolved.station.timezone);
@@ -818,7 +856,17 @@ async function confirmPaystackReturn(env, user, url) {
   if (meta.companyId && meta.companyId !== user.company_id) return "That payment belongs to another company.";
   if (meta.kind === "setup") {
     await markCompanySetupPaid(env.DB, user.company_id, reference);
-    return `Business setup paid (${setupProductLabel()}). Package includes NFC cards, business cards, Google review, QR clock-in, and monthly time plus salary reports with maintenance. Red Face can verify and unlock.`;
+    try {
+      await sendPaymentReceivedEmail(env, {
+        to: user.email || user.contact_email,
+        companyName: user.company_name,
+        amountLabel: setupProductLabel(),
+        reference,
+      });
+    } catch (error) {
+      console.log(JSON.stringify({ event: "payment_mail_failed", error: String(error?.message || error) }));
+    }
+    return `Business setup paid (${setupProductLabel()}). A receipt email is on the way. Red Face can verify and unlock.`;
   }
   if (meta.kind === "plan") {
     await activatePaidPlan(env.DB, user.company_id);

@@ -1,5 +1,6 @@
 import { classifyFace, suggestedAction } from "./clock.js";
 import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
+import { queryFaceCandidates } from "./face-index.js";
 
 export async function kioskSnapshot(db, code) {
   const station = await db
@@ -55,7 +56,7 @@ function stationAllows(station, method) {
   }
 }
 
-export async function resolveEmployee(db, { method, stationId, employeeId, employeeNumber, pin, cardUid, token, descriptor, faceTicket }, sessionSecret = "") {
+export async function resolveEmployee(db, { method, stationId, employeeId, employeeNumber, pin, cardUid, token, descriptor, faceTicket }, sessionSecret = "", faceIndex = null) {
   const station = await db
     .prepare(
       `SELECT stations.id, stations.company_id, stations.methods, companies.timezone, companies.name AS company_name
@@ -122,8 +123,30 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
       };
     }
     const started = Date.now();
-    const rows = await db.prepare("SELECT employee_id, descriptor FROM face_templates WHERE company_id = ? AND status = 'active'").bind(station.company_id).all();
-    const templates = (rows.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
+    let source = "d1_center";
+    let templates = null;
+    try {
+      const indexed = await queryFaceCandidates(faceIndex, { companyId: station.company_id, descriptor });
+      if (indexed?.length) {
+        templates = indexed;
+        source = "vectorize";
+      }
+    } catch (error) {
+      console.log(JSON.stringify({ event: "face_index_query_failed", error: String(error?.message || error) }));
+    }
+    if (!templates) {
+      const centered = await db.prepare(
+        "SELECT employee_id, descriptor FROM face_templates WHERE company_id = ? AND status = 'active' AND pose = 'center'",
+      ).bind(station.company_id).all();
+      templates = (centered.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
+      if (!templates.length) {
+        const rows = await db.prepare(
+          "SELECT employee_id, descriptor FROM face_templates WHERE company_id = ? AND status = 'active'",
+        ).bind(station.company_id).all();
+        templates = (rows.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
+        source = "d1_full";
+      }
+    }
     const verdict = classifyFace(descriptor, templates);
     const matchMs = Date.now() - started;
     console.log(JSON.stringify({
@@ -131,6 +154,7 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
       companyId: station.company_id,
       stationId: station.id,
       gallery: templates.length,
+      source,
       status: verdict.status,
       matchMs,
     }));
@@ -139,7 +163,7 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
     return {
       employee: await activeEmployee(db, verdict.employeeId, station.company_id),
       station,
-      faceMatch: { reusedTicket: false, distance: verdict.distance, matchMs, gallery: templates.length },
+      faceMatch: { reusedTicket: false, distance: verdict.distance, matchMs, gallery: templates.length, source },
     };
   }
 

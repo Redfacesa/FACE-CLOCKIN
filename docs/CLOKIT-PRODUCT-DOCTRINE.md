@@ -309,6 +309,7 @@ Technician completes a customer installation:
 | 2026-12-01 | Require append-only audit with corrective events |
 | 2026-12-01 | Doctrine locked; implementation not auto-authorised |
 | 2026-12-01 | Phase 1 started: face match-once ticket, enroll consent enforced server-side, face method flag fix, matcher tests + gallery latency bench |
+| 2026-12-01 | Phase 2 started: Vectorize index `clokit-faces`, pose column, center-first D1 fallback, tenant-filtered candidate query |
 
 ---
 

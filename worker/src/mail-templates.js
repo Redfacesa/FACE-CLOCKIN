@@ -148,7 +148,27 @@ export function adminLinkMailHtml({ link, email }) {
   });
 }
 
-/** Reusable shell for future monthly company reports. */
+export function paymentReceivedMailHtml({ companyName, amountLabel, reference, reviewPending = true }) {
+  const body = `
+    <p style="margin:0 0 8px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#ff2a3a;">Payment received</p>
+    <h1 style="margin:0 0 14px;font-size:28px;line-height:1.15;letter-spacing:-.03em;font-weight:600;color:#f6f4f2;">Setup paid for ${escapeHtml(companyName)}</h1>
+    <p style="margin:0 0 18px;font-size:16px;line-height:1.55;color:#b7b1ab;">Paystack confirmed your Clok It business setup payment. Keep this email as your receipt.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      ${metaRow("Amount", escapeHtml(amountLabel))}
+      ${metaRow("Reference", escapeHtml(reference || "Paystack"))}
+      ${metaRow("Next step", reviewPending ? "Red Face reviews documents and unlocks the workspace." : "Workspace access continues.")}
+    </table>
+    ${ctaButton(`${SITE}/login`, "Open business login")}
+    <p style="margin:18px 0 0;font-size:13px;line-height:1.55;color:#8f8880;">You do not need to forward this receipt unless Red Face asks for it. Payment is already recorded on your company account.</p>
+  `;
+  return mailShell({
+    preheader: `Payment received · ${companyName}`,
+    title: `Payment received · ${companyName}`,
+    bodyHtml: body,
+  });
+}
+
+/** Monthly company report email / printable companion. */
 export function reportMailHtml({ companyName, periodLabel, summaryRows = [], bodyHtml = "", ctaHref = "", ctaLabel = "Open reports" }) {
   const rows = summaryRows.map(([label, value]) => metaRow(label, escapeHtml(value))).join("");
   const body = `
