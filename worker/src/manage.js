@@ -338,8 +338,8 @@ export function employeePage({ user, employee, credentials = [], history = [], f
  <section class="enroll-stack">
  <p class="eyebrow step-label">Step 2 · Facial recognition</p>
  ${faceCapture({
- heading: "Face registration",
- detail: "Use the device camera to capture the employee's face from multiple angles. Front · Left · Right · Up · Down. This is live enrollment, not a photo upload.",
+ heading: "Facial Recognition Setup",
+ detail: "Use the device camera to capture the employee's face from multiple angles. This is live enrollment, not a photo upload.",
  mode: "enroll",
  postUrl: `/app/employees/${employee.id}/face`,
  })}

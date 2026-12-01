@@ -20,82 +20,141 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
   const steps = enroll
     ? [["blink", "Blink"], ["center", "Look forward"], ["left", "Turn left"], ["right", "Turn right"], ["up", "Chin up"], ["down", "Chin down"]]
     : [["center", "Look forward"]];
+  const stepCards = steps.map(([id, label]) => `<li data-step="${id}"><span class="pose-card" data-pose="${id}" aria-hidden="true"></span><span class="pose-label">${label}</span></li>`).join("");
   return `<section class="card face-stage${enroll ? " enroll" : ""}" id="face-box" data-tone="idle" data-stage="detect">
-    <div class="scan-head">
+    ${enroll ? `<header class="enroll-hero">
+      <div class="enroll-hero-copy">
+        <span class="fp hero-fp" aria-hidden="true"></span>
+        <div>
+          <p class="eyebrow">Clok It · Face Clock</p>
+          <h2>Facial <em>Recognition</em> Setup</h2>
+          <p class="lead">Secure workforce clocking with live biometric enrollment. Faster access, clearer proof of presence, and templates that stay inside this company.</p>
+          <ul class="feature-pills">
+            <li><span aria-hidden="true">◎</span> Enhanced Security</li>
+            <li><span aria-hidden="true">⚡</span> Instant Access</li>
+            <li><span aria-hidden="true">▣</span> Your Data Stays Private</li>
+          </ul>
+        </div>
+      </div>
+      <div class="enroll-hero-visual" aria-hidden="true"><span class="hero-bracket"></span></div>
+    </header>
+    <div class="consent-callout" role="group" aria-labelledby="consent-title">
+      <p class="consent-kicker" id="consent-title">Biometric consent · required</p>
+      <p class="consent-title">Employee consent for biometric face template</p>
+      <p class="lead">The employee confirms they have received the notice and consent to biometric processing for attendance. Consent must be recorded before enrollment starts.</p>
+      <label class="check consent-check"><input type="checkbox" id="face-consent"> I confirm the employee consents to a biometric face template (128 numbers, not a photograph) being stored for attendance. It can be deleted from this profile. NFC, QR and PIN remain available.</label>
+    </div>` : `<div class="scan-head">
       <span class="fp" aria-hidden="true"></span>
       <div>
         <h2>${heading.replace(/face/ig, "<em>Face</em>")}</h2>
         <p class="lead">${detail}</p>
       </div>
-    </div>
-    ${enroll ? `<div class="consent-callout" role="group" aria-labelledby="consent-title">
-      <p class="consent-kicker" id="consent-title">Biometric consent</p>
-      <p class="consent-title">Employee consent for biometric face template</p>
-      <p class="lead">Employee confirms they have received the necessary information and consent to biometric processing. Consent must be recorded before enrollment completes.</p>
-      <label class="check consent-check"><input type="checkbox" id="face-consent"> I confirm the employee consents to a biometric face template (128 numbers, not a photograph) being stored for attendance. It can be deleted from this profile. NFC, QR and PIN remain available.</label>
-    </div>` : ""}
-    <div class="scan-layout${enroll ? " scan-stack" : ""}">
-      <div class="scan-frame" id="scan-frame" data-tone="idle">
-        <video id="face-camera" autoplay muted playsinline></video>
-        <canvas id="face-wire"></canvas>
-        <span class="scan-bar"></span>
-        <span class="live-badge">Live</span>
-        <p class="scan-placeholder">Your face stays visible here</p>
-        <p class="live-chip" id="tone-label">Camera off</p>
-        <div class="face-busy" id="face-busy" hidden>
-          <div class="face-spinner" id="face-spinner" aria-hidden="true"></div>
-          <p class="face-busy-label" id="face-busy-label">Detecting face</p>
-        </div>
-        <div class="face-result" id="face-result" hidden>
-          <div class="face-tick" id="face-tick" aria-hidden="true">
-            <svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><circle cx="36" cy="36" r="34" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 37.5 L31 48.5 L52 24.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>`}
+    <div class="scan-layout${enroll ? " enroll-workspace" : ""}">
+      <div class="camera-panel">
+        ${enroll ? `<div class="camera-toolbar">
+          <p class="camera-status" id="camera-status"><span class="status-dot" aria-hidden="true"></span><span class="status-text">Camera ready</span></p>
+          <p class="camera-hint-inline">Position your face in the frame · well lit · centred</p>
+        </div>` : ""}
+        <div class="scan-frame" id="scan-frame" data-tone="idle">
+          <video id="face-camera" autoplay muted playsinline></video>
+          <canvas id="face-wire"></canvas>
+          <span class="scan-bar"></span>
+          <span class="live-badge">Live</span>
+          <p class="scan-placeholder">${enroll ? `<span class="placeholder-frame" aria-hidden="true"></span><strong>Position your face in the frame</strong><span>Make sure your face is well lit and centred</span>` : "Your face stays visible here"}</p>
+          <p class="live-chip" id="tone-label">Camera off</p>
+          <div class="face-busy" id="face-busy" hidden>
+            <div class="face-spinner" id="face-spinner" aria-hidden="true"></div>
+            <p class="face-busy-label" id="face-busy-label">Detecting face</p>
           </div>
-          <p class="face-welcome" id="face-welcome"></p>
+          <div class="face-result" id="face-result" hidden>
+            <div class="face-tick" id="face-tick" aria-hidden="true">
+              <svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><circle cx="36" cy="36" r="34" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 37.5 L31 48.5 L52 24.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <p class="face-welcome" id="face-welcome"></p>
+          </div>
         </div>
       </div>
       <aside class="bio-panel">
         ${enroll ? "" : `<div class="bio-mark" aria-hidden="true"></div>`}
-        <h3>${enroll ? "Facial recognition setup" : "Face recognition"}</h3>
-        <p class="lead">${enroll ? "Not registered until all angles pass quality checks. Keep looking at the camera." : "Look at the camera. We match your face and clock you in or out."}</p>
-        <ol class="stages${enroll ? "" : " stages-simple"}">
-          ${enroll ? `
-          <li data-stage="detect"><span class="stage-dot"></span>Detecting face</li>
-          <li data-stage="verify"><span class="stage-dot"></span>Verifying identity</li>
-          <li data-stage="granted"><span class="stage-dot"></span>Access granted</li>` : `
+        ${enroll ? `<ol class="stages flow-steps" aria-label="Registration progress">
+          <li data-stage="detect"><span class="stage-num">1</span><span class="stage-copy"><strong>Capture Face</strong><em>Waiting</em></span></li>
+          <li data-stage="verify"><span class="stage-num">2</span><span class="stage-copy"><strong>Verify Identity</strong><em>Next</em></span></li>
+          <li data-stage="granted"><span class="stage-num">3</span><span class="stage-copy"><strong>Complete</strong><em>Pending</em></span></li>
+        </ol>` : `<ol class="stages stages-simple">
           <li data-stage="detect"><span class="stage-dot"></span>Look here</li>
           <li data-stage="verify"><span class="stage-dot"></span>Checking</li>
-          <li data-stage="granted"><span class="stage-dot"></span>Done</li>`}
-        </ol>
+          <li data-stage="granted"><span class="stage-dot"></span>Done</li>
+        </ol>`}
+        <h3>${enroll ? "Registration workflow" : "Face recognition"}</h3>
+        <p class="lead">${enroll ? "Follow each pose. Quality is checked before anything is saved. Red guides turn green on success." : "Look at the camera. We match your face and clock you in or out."}</p>
         <p class="progress" id="face-progress">${enroll ? "0 / 5 angles" : "Ready"}</p>
-        <ol id="face-steps">${steps.map(([id, label]) => `<li data-step="${id}">${label}</li>`).join("")}</ol>
+        <ol id="face-steps">${enroll ? stepCards : steps.map(([id, label]) => `<li data-step="${id}">${label}</li>`).join("")}</ol>
         <div id="face-quality" class="quality" hidden></div>
-        <p id="face-state">${enroll ? "Tick biometric consent, then start face registration." : "Open the camera and look forward. You stay visible while the landmarks track your face."}</p>
+        <p id="face-state">${enroll ? "Tick biometric consent, then start registration." : "Open the camera and look forward. You stay visible while the landmarks track your face."}</p>
         <p class="face-actions">
-          <button class="face-action" type="button" id="face-start">${enroll ? "Start face registration" : "Open camera"}</button>
+          <button class="face-action" type="button" id="face-start">${enroll ? "Start registration" : "Open camera"}</button>
           <button class="face-action quiet" type="button" id="face-capture" hidden>Capture this step</button>
           <button class="face-action" type="button" id="face-save" hidden>Save enrollment</button>
           <button class="face-action quiet" type="button" id="face-retake" hidden>Retake</button>
         </p>
       </aside>
     </div>
+    ${enroll ? `<section class="why-face" aria-labelledby="why-face-title">
+      <div class="why-copy">
+        <p class="eyebrow">Why facial recognition?</p>
+        <h3 id="why-face-title">A smarter, faster and more secure way to prove presence</h3>
+        <p class="lead">Clok It matches a live face to a protected template for this company only. No shared gallery across tenants. NFC, QR and PIN stay available as backups.</p>
+        <ul class="why-grid">
+          <li><strong>Quick Access</strong><span>Clock without cards or shared PINs.</span></li>
+          <li><strong>Maximum Security</strong><span>Live capture with guided multi-angle checks.</span></li>
+          <li><strong>Trusted Technology</strong><span>Red detection pointers turn green on success.</span></li>
+          <li><strong>Privacy Protection</strong><span>Templates are numbers, not photographs. POPIA-aware consent first.</span></li>
+        </ul>
+      </div>
+      <div class="why-visual" aria-hidden="true"></div>
+    </section>` : ""}
     <style>
-      #face-box { --scan:#ff2a3a; --mesh:#3ddc84; color:#f6f4f2; background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02)); border:1px solid rgba(255,42,58,.35); border-radius:20px; padding:16px; box-shadow:0 0 28px rgba(225,6,0,.1); margin-top:0; }
-      #face-box h2 { margin:0; font-size:clamp(22px, 3vw, 28px); letter-spacing:-.04em; }
+      #face-box { --scan:#ff2a3a; --mesh:#3ddc84; color:#f6f4f2; background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.015)); border:1px solid rgba(255,42,58,.32); border-radius:20px; padding:20px; box-shadow:0 0 36px rgba(225,6,0,.08); margin-top:0; }
+      #face-box.enroll { padding:22px 22px 28px; }
+      #face-box h2 { margin:0; font-size:clamp(26px, 3.4vw, 34px); letter-spacing:-.04em; font-weight:600; }
       #face-box h2 em { color:#ff2a3a; font-style:normal; }
-      #face-box h3 { margin:8px 0 6px; font-size:18px; letter-spacing:-.03em; }
+      #face-box h3 { margin:10px 0 6px; font-size:18px; letter-spacing:-.03em; }
+      #face-box .eyebrow { text-transform:uppercase; letter-spacing:.14em; font-size:11px; color:#ff2a3a; margin:0 0 6px; }
       #face-box .scan-head { display:flex; gap:12px; align-items:center; }
       #face-box .fp { width:42px; height:42px; border-radius:12px; border:1px solid rgba(255,42,58,.45); background:radial-gradient(circle at 50% 50%, rgba(255,42,58,.35), transparent 70%); flex:0 0 auto; }
-      #face-box .lead { max-width: 70ch; color: #b7b1ab; margin: 6px 0 0; font-size:14px; }
-      #face-box .consent-callout { margin:14px 0 0; padding:14px 16px; border-radius:16px; border:1px solid rgba(255,42,58,.55); background:rgba(255,42,58,.12); box-shadow:inset 0 0 0 1px rgba(255,255,255,.04); }
+      #face-box .hero-fp { width:56px; height:56px; border-radius:16px; box-shadow:0 0 24px rgba(255,42,58,.35); }
+      #face-box .lead { max-width: 68ch; color: #b7b1ab; margin: 6px 0 0; font-size:14px; line-height:1.45; }
+      #face-box .enroll-hero { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(160px,.55fr); gap:20px; align-items:center; margin-bottom:18px; padding-bottom:18px; border-bottom:1px solid rgba(255,255,255,.08); }
+      #face-box .enroll-hero-copy { display:flex; gap:16px; align-items:flex-start; }
+      #face-box .feature-pills { list-style:none; padding:0; margin:14px 0 0; display:flex; flex-wrap:wrap; gap:8px; }
+      #face-box .feature-pills li { display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.03); font-size:12px; color:#d7d2cd; }
+      #face-box .feature-pills span { color:#ff2a3a; }
+      #face-box .enroll-hero-visual { min-height:120px; border-radius:18px; border:1px solid rgba(255,42,58,.35); background:
+        radial-gradient(circle at 50% 45%, rgba(255,42,58,.22), transparent 55%),
+        linear-gradient(145deg, rgba(255,255,255,.04), rgba(0,0,0,.35));
+        position:relative; overflow:hidden; }
+      #face-box .hero-bracket { position:absolute; inset:18% 22%; border:2px solid rgba(255,42,58,.75); border-radius:18px; box-shadow:0 0 24px rgba(255,42,58,.25); }
+      #face-box .hero-bracket:before, #face-box .hero-bracket:after { content:""; position:absolute; width:18px; height:18px; border:2px solid #ff2a3a; }
+      #face-box .hero-bracket:before { top:-2px; left:-2px; border-right:0; border-bottom:0; }
+      #face-box .hero-bracket:after { right:-2px; bottom:-2px; border-left:0; border-top:0; }
+      #face-box .consent-callout { margin:0 0 18px; padding:16px 18px; border-radius:16px; border:1px solid rgba(255,42,58,.55); background:rgba(255,42,58,.1); }
       #face-box .consent-kicker { margin:0; text-transform:uppercase; letter-spacing:.14em; font-size:11px; color:#ff8a94; }
       #face-box .consent-title { margin:4px 0 0; font-size:16px; font-weight:650; }
       #face-box .check { display:flex; gap:12px; align-items:flex-start; margin:12px 0 0; max-width:none; }
-      #face-box .consent-check { padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.14); }
+      #face-box .consent-check { padding:12px 14px; border-radius:12px; background:rgba(0,0,0,.32); border:1px solid rgba(255,255,255,.14); font-size:14px; }
       #face-box .check input { width:auto; min-width:18px; min-height:18px; margin-top:2px; accent-color:#ff2a3a; }
-      #face-box .scan-layout { display:grid; grid-template-columns: minmax(0, 1.45fr) minmax(240px, .7fr); gap: 14px; align-items: stretch; margin-top: 14px; }
-      #face-box .scan-layout.scan-stack { grid-template-columns:1fr; }
-      #face-box.enroll .scan-frame { min-height: 300px; max-height: 420px; aspect-ratio: 16/10; }
-      #face-box .scan-frame { position: relative; width: 100%; min-height: 420px; aspect-ratio: 4/3; border-radius: 18px; overflow: hidden; background: #101014; box-shadow: inset 0 0 0 2px #ff2a3a, 0 0 28px rgba(255,42,58,.35); }
+      #face-box .scan-layout { display:grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .75fr); gap: 18px; align-items: stretch; margin-top: 4px; }
+      #face-box .enroll-workspace { grid-template-columns: minmax(0, 1.25fr) minmax(320px, .85fr); gap:20px; min-height:520px; }
+      #face-box .camera-panel { display:flex; flex-direction:column; gap:10px; min-width:0; }
+      #face-box .camera-toolbar { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; padding:0 2px; }
+      #face-box .camera-status { display:inline-flex; align-items:center; gap:8px; margin:0; font-size:13px; color:#d7d2cd; }
+      #face-box .status-dot { width:8px; height:8px; border-radius:50%; background:#ff2a3a; box-shadow:0 0 10px #ff2a3a; }
+      #face-box.live .status-dot { background:#3ddc84; box-shadow:0 0 10px #3ddc84; }
+      #face-box.live .camera-status .status-text { color:#fff; }
+      #face-box .camera-hint-inline { margin:0; font-size:12px; color:#8d8680; }
+      #face-box.enroll .scan-frame { flex:1; min-height:420px; aspect-ratio: 4/3; max-height:none; }
+      #face-box .scan-frame { position: relative; width: 100%; min-height: 420px; aspect-ratio: 4/3; border-radius: 18px; overflow: hidden; background: #0c0c10; box-shadow: inset 0 0 0 1px rgba(255,42,58,.85), 0 0 32px rgba(255,42,58,.22); }
       #face-box .scan-frame:before, #face-box .scan-frame:after { content:""; position:absolute; width:42px; height:42px; z-index:4; pointer-events:none; border:3px solid #ff2a3a; }
       #face-box .scan-frame:before { top:16px; left:16px; border-right:0; border-bottom:0; }
       #face-box .scan-frame:after { right:16px; bottom:16px; border-left:0; border-top:0; }
@@ -106,7 +165,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box .live-badge { position:absolute; top:16px; right:16px; z-index:3; display:none; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:rgba(0,0,0,.55); color:#fff; letter-spacing:.12em; text-transform:uppercase; font-size:12px; }
       #face-box.live .live-badge { display:inline-flex; }
       #face-box .live-badge:before { content:""; width:8px; height:8px; border-radius:50%; background:#ff2a3a; box-shadow:0 0 10px #ff2a3a; }
-      #face-box .scan-placeholder { position:absolute; inset:0; z-index:2; display:grid; place-items:center; margin:0; color:#b7b1ab; pointer-events:none; }
+      #face-box .scan-placeholder { position:absolute; inset:0; z-index:2; display:grid; place-items:center; place-content:center; gap:8px; margin:0; color:#b7b1ab; pointer-events:none; text-align:center; padding:24px; }
+      #face-box .scan-placeholder strong { color:#fff; font-size:16px; }
+      #face-box .placeholder-frame { width:min(46%, 180px); aspect-ratio:3/4; border:2px dashed rgba(255,42,58,.55); border-radius:40% 40% 36% 36%; margin-bottom:4px; box-shadow:0 0 24px rgba(255,42,58,.15); }
       #face-box.live .scan-placeholder { display:none; }
       #face-box .live-chip { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); z-index:3; margin:0; padding:8px 14px; border-radius:999px; background:rgba(12,12,14,.72); border:1px solid rgba(255,255,255,.16); color:#fff; font-size:13px; white-space:nowrap; }
       #face-box .face-busy { position:absolute; left:50%; bottom:58px; transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:999px; background:rgba(7,7,9,.7); border:1px solid rgba(255,42,58,.45); pointer-events:none; }
@@ -118,59 +179,100 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       #face-box .face-tick { color:#3ddc84; filter:drop-shadow(0 0 18px rgba(61,220,132,.55)); animation:face-pop .45s ease-out; }
       #face-box .face-welcome { margin:0; max-width:18ch; text-align:center; color:#fff; font-size:clamp(22px, 3.4vw, 30px); line-height:1.15; letter-spacing:-.03em; font-weight:600; }
       #face-box[data-stage="granted"] .live-chip, #face-box[data-stage="granted"] .face-busy { display:none; }
-      #face-box .bio-panel { border:1px solid rgba(255,42,58,.28); border-radius:18px; padding:16px; background:radial-gradient(240px 160px at 50% 18%, rgba(255,42,58,.22), transparent 70%), rgba(255,255,255,.03); }
-      #face-box.enroll .bio-panel { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(220px,.8fr); gap:14px; align-items:start; }
-      #face-box.enroll .bio-panel > h3,
-      #face-box.enroll .bio-panel > .lead,
-      #face-box.enroll .bio-panel > .stages,
-      #face-box.enroll .bio-panel > .progress,
-      #face-box.enroll .bio-panel > #face-steps,
-      #face-box.enroll .bio-panel > .quality,
-      #face-box.enroll .bio-panel > #face-state { grid-column:1; }
-      #face-box.enroll .bio-panel > .face-actions { grid-column:2; grid-row:1 / span 6; align-self:stretch; display:flex; flex-direction:column; justify-content:flex-end; margin:0; }
+      #face-box .bio-panel { border:1px solid rgba(255,42,58,.28); border-radius:18px; padding:18px; background:radial-gradient(240px 160px at 80% 0%, rgba(255,42,58,.18), transparent 70%), rgba(255,255,255,.03); display:flex; flex-direction:column; min-height:100%; }
       #face-box .bio-mark { width:112px; height:112px; margin:8px auto 0; border-radius:50%; border:2px solid rgba(255,42,58,.8); box-shadow:0 0 24px rgba(255,42,58,.45), inset 0 0 24px rgba(255,42,58,.25); background:radial-gradient(circle at 50% 42%, transparent 28%, rgba(255,42,58,.85) 30%, transparent 32%), radial-gradient(circle at 50% 58%, transparent 18%, rgba(255,42,58,.7) 19%, transparent 22%); }
       #face-box[data-stage="verify"] .bio-mark, #face-box[data-stage="granted"] .bio-mark { border-color:#3ddc84; box-shadow:0 0 24px rgba(61,220,132,.45), inset 0 0 24px rgba(61,220,132,.2); }
-      #face-box .stages { list-style:none; padding:0; margin:18px 0; display:grid; gap:10px; }
-      #face-box .stages li { color:#8d8680; display:flex; align-items:center; gap:10px; }
+      #face-box .stages { list-style:none; padding:0; margin:0 0 14px; display:grid; gap:10px; }
+      #face-box .stages-simple li { color:#8d8680; display:flex; align-items:center; gap:10px; }
       #face-box .stages .stage-dot { width:12px; height:12px; border-radius:50%; border:2px solid #5c5854; flex:0 0 auto; }
-      #face-box[data-stage="detect"] .stages [data-stage="detect"],
-      #face-box[data-stage="liveness"] .stages [data-stage="detect"],
-      #face-box[data-stage="liveness"] .stages [data-stage="liveness"],
-      #face-box[data-stage="verify"] .stages [data-stage="detect"],
-      #face-box[data-stage="verify"] .stages [data-stage="liveness"],
-      #face-box[data-stage="verify"] .stages [data-stage="verify"],
-      #face-box[data-stage="granted"] .stages li { color:#fff; }
-      #face-box[data-stage="detect"] .stages [data-stage="detect"] .stage-dot,
-      #face-box[data-stage="liveness"] .stages [data-stage="liveness"] .stage-dot,
-      #face-box[data-stage="verify"] .stages [data-stage="verify"] .stage-dot,
-      #face-box[data-stage="verify"] .stages-simple [data-stage="liveness"] .stage-dot { border-color:transparent; border-top-color:#ff2a3a; border-right-color:rgba(255,42,58,.25); border-bottom-color:rgba(255,42,58,.25); border-left-color:rgba(255,42,58,.25); border-width:2px; animation:face-spin .7s linear infinite; }
-      #face-box[data-stage="granted"] .stages [data-stage="granted"] .stage-dot { background:#3ddc84; border-color:#3ddc84; box-shadow:0 0 10px rgba(61,220,132,.55); animation:none; }
-      #face-box[data-stage="liveness"] .stages [data-stage="detect"] .stage-dot,
-      #face-box[data-stage="verify"] .stages [data-stage="detect"] .stage-dot,
-      #face-box[data-stage="verify"] .stages [data-stage="liveness"] .stage-dot,
-      #face-box[data-stage="granted"] .stages [data-stage="detect"] .stage-dot,
-      #face-box[data-stage="granted"] .stages [data-stage="liveness"] .stage-dot,
-      #face-box[data-stage="granted"] .stages [data-stage="verify"] .stage-dot { background:#ff2a3a; border-color:#ff2a3a; animation:none; }
-      #face-box .stages-simple { margin-top:14px; }
-      #face-box .progress { margin:0 0 12px; letter-spacing:.08em; text-transform:uppercase; font-size:13px; color:#b7b1ab; }
-      #face-box #face-steps { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:8px; }
-      #face-box.enroll #face-steps { grid-template-columns:repeat(auto-fit, minmax(90px, 1fr)); }
-      #face-box #face-steps li { padding:8px 10px; border-radius:12px; border:1px solid rgba(255,255,255,.1); color:#b7b1ab; font-size:13px; text-align:center; }
+      #face-box .flow-steps { grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin:0 0 16px; }
+      #face-box .flow-steps li { display:grid; gap:8px; justify-items:center; text-align:center; color:#8d8680; padding:10px 6px; border-radius:14px; border:1px solid rgba(255,255,255,.08); background:rgba(0,0,0,.18); position:relative; }
+      #face-box .flow-steps .stage-num { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; border:1px solid #5c5854; font-size:12px; font-weight:650; }
+      #face-box .flow-steps .stage-copy { display:grid; gap:2px; } #face-box .flow-steps strong { font-size:12px; font-weight:650; color:inherit; } #face-box .flow-steps em { font-style:normal; font-size:10px; letter-spacing:.04em; text-transform:uppercase; color:#8d8680; }
+      #face-box[data-stage="detect"] .flow-steps [data-stage="detect"],
+      #face-box[data-stage="liveness"] .flow-steps [data-stage="detect"],
+      #face-box[data-stage="verify"] .flow-steps [data-stage="verify"],
+      #face-box[data-stage="granted"] .flow-steps [data-stage="granted"] { color:#fff; border-color:rgba(255,42,58,.45); background:rgba(255,42,58,.12); }
+      #face-box[data-stage="detect"] .flow-steps [data-stage="detect"] .stage-num,
+      #face-box[data-stage="liveness"] .flow-steps [data-stage="detect"] .stage-num,
+      #face-box[data-stage="verify"] .flow-steps [data-stage="verify"] .stage-num { border-color:#ff2a3a; background:#ff2a3a; color:#fff; box-shadow:0 0 12px rgba(255,42,58,.45); }
+      #face-box[data-stage="granted"] .flow-steps [data-stage="granted"] .stage-num { border-color:#3ddc84; background:#3ddc84; color:#07110a; box-shadow:0 0 12px rgba(61,220,132,.45); }
+      #face-box[data-stage="verify"] .flow-steps [data-stage="detect"],
+      #face-box[data-stage="granted"] .flow-steps [data-stage="detect"],
+      #face-box[data-stage="granted"] .flow-steps [data-stage="verify"] { color:#d7d2cd; }
+      #face-box[data-stage="verify"] .flow-steps [data-stage="detect"] .stage-num,
+      #face-box[data-stage="granted"] .flow-steps [data-stage="detect"] .stage-num,
+      #face-box[data-stage="granted"] .flow-steps [data-stage="verify"] .stage-num { border-color:#ff2a3a; background:#ff2a3a; color:#fff; }
+      #face-box[data-stage="detect"] .flow-steps [data-stage="detect"] em,
+      #face-box[data-stage="liveness"] .flow-steps [data-stage="detect"] em { color:#ff8a94; }
+      #face-box[data-stage="verify"] .flow-steps [data-stage="verify"] em { color:#ff8a94; }
+      #face-box[data-stage="granted"] .flow-steps [data-stage="granted"] em { color:#3ddc84; }
+      #face-box[data-stage="detect"] .stages-simple [data-stage="detect"],
+      #face-box[data-stage="liveness"] .stages-simple [data-stage="detect"],
+      #face-box[data-stage="liveness"] .stages-simple [data-stage="liveness"],
+      #face-box[data-stage="verify"] .stages-simple [data-stage="detect"],
+      #face-box[data-stage="verify"] .stages-simple [data-stage="liveness"],
+      #face-box[data-stage="verify"] .stages-simple [data-stage="verify"],
+      #face-box[data-stage="granted"] .stages-simple li { color:#fff; }
+      #face-box[data-stage="detect"] .stages-simple [data-stage="detect"] .stage-dot,
+      #face-box[data-stage="liveness"] .stages-simple [data-stage="liveness"] .stage-dot,
+      #face-box[data-stage="verify"] .stages-simple [data-stage="verify"] .stage-dot { border-color:transparent; border-top-color:#ff2a3a; border-right-color:rgba(255,42,58,.25); border-bottom-color:rgba(255,42,58,.25); border-left-color:rgba(255,42,58,.25); border-width:2px; animation:face-spin .7s linear infinite; }
+      #face-box[data-stage="granted"] .stages-simple [data-stage="granted"] .stage-dot { background:#3ddc84; border-color:#3ddc84; box-shadow:0 0 10px rgba(61,220,132,.55); animation:none; }
+      #face-box[data-stage="verify"] .stages-simple [data-stage="detect"] .stage-dot,
+      #face-box[data-stage="granted"] .stages-simple [data-stage="detect"] .stage-dot,
+      #face-box[data-stage="granted"] .stages-simple [data-stage="verify"] .stage-dot { background:#ff2a3a; border-color:#ff2a3a; animation:none; }
+      #face-box .progress { margin:0 0 12px; letter-spacing:.08em; text-transform:uppercase; font-size:12px; color:#b7b1ab; }
+      #face-box #face-steps { list-style:none; padding:0; margin:0 0 14px; display:grid; gap:8px; }
+      #face-box.enroll #face-steps { grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+      #face-box #face-steps li { padding:10px; border-radius:14px; border:1px solid rgba(255,255,255,.1); color:#b7b1ab; font-size:12px; text-align:center; display:grid; gap:8px; justify-items:center; background:rgba(0,0,0,.2); }
+      #face-box #face-steps .pose-card { width:100%; aspect-ratio:1; border-radius:12px; border:1px solid rgba(255,42,58,.35); background:
+        radial-gradient(circle at 50% 42%, rgba(255,255,255,.08) 0 14%, transparent 15%),
+        radial-gradient(circle at 50% 72%, rgba(255,255,255,.06) 0 22%, transparent 23%),
+        linear-gradient(180deg, rgba(255,42,58,.12), rgba(0,0,0,.35));
+        position:relative; }
+      #face-box #face-steps .pose-card:before, #face-box #face-steps .pose-card:after { content:""; position:absolute; width:10px; height:10px; border:2px solid #ff2a3a; }
+      #face-box #face-steps .pose-card:before { top:6px; left:6px; border-right:0; border-bottom:0; }
+      #face-box #face-steps .pose-card:after { right:6px; bottom:6px; border-left:0; border-top:0; }
+      #face-box #face-steps .pose-card[data-pose="left"] { transform:perspective(120px) rotateY(18deg); }
+      #face-box #face-steps .pose-card[data-pose="right"] { transform:perspective(120px) rotateY(-18deg); }
+      #face-box #face-steps .pose-card[data-pose="up"] { transform:perspective(120px) rotateX(-14deg); }
+      #face-box #face-steps .pose-card[data-pose="down"] { transform:perspective(120px) rotateX(14deg); }
+      #face-box #face-steps .pose-card[data-pose="blink"] { opacity:.85; }
+      #face-box #face-steps .pose-label { font-weight:600; }
       #face-box #face-steps li.done { color:#f6f4f2; border-color:rgba(61,220,132,.45); }
-      #face-box #face-steps li.now { color:#f6f4f2; border-color:#ff2a3a; }
+      #face-box #face-steps li.done .pose-card { border-color:rgba(61,220,132,.55); box-shadow:0 0 14px rgba(61,220,132,.2); }
+      #face-box #face-steps li.now { color:#f6f4f2; border-color:#ff2a3a; box-shadow:0 0 16px rgba(255,42,58,.18); }
+      #face-box #face-steps li.now .pose-card { border-color:#ff2a3a; }
       #face-box .quality { margin:0 0 14px; padding:12px 14px; border-radius:14px; border:1px solid rgba(61,220,132,.4); background:rgba(61,220,132,.08); color:#d7ffea; font-size:14px; }
       #face-box .quality[hidden] { display:none !important; }
-      #face-box #face-state { min-height:3.2em; color:#f6f4f2; }
-      #face-box .face-action { width:100%; background:linear-gradient(180deg,#ff3144,#9f1224); color:white; border:0; border-radius:16px; padding:14px 18px; font:inherit; cursor:pointer; box-shadow:0 0 22px rgba(255,42,58,.45); margin-top:8px; }
+      #face-box #face-state { min-height:2.8em; color:#f6f4f2; margin:0 0 8px; font-size:14px; }
+      #face-box .face-actions { margin-top:auto; display:grid; gap:8px; }
+      #face-box .face-action { width:100%; background:linear-gradient(180deg,#ff3144,#9f1224); color:white; border:0; border-radius:14px; padding:14px 18px; font:inherit; font-weight:650; cursor:pointer; box-shadow:0 0 22px rgba(255,42,58,.35); transition:filter .15s ease, transform .15s ease; }
+      #face-box .face-action:hover { filter:brightness(1.06); }
       #face-box .face-action.quiet { background:transparent; border:1px solid rgba(255,255,255,.16); box-shadow:none; }
       #face-box:not(.enroll) #face-steps { display:none; }
+      #face-box .why-face { margin-top:28px; padding:22px; border-radius:18px; border:1px solid rgba(255,255,255,.1); display:grid; grid-template-columns:minmax(0,1.4fr) minmax(140px,.45fr); gap:20px; background:radial-gradient(420px 180px at 90% 20%, rgba(255,42,58,.16), transparent 60%), rgba(255,255,255,.025); }
+      #face-box .why-face h3 { font-size:clamp(20px, 2.4vw, 26px); margin:0 0 8px; }
+      #face-box .why-grid { list-style:none; padding:0; margin:16px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+      #face-box .why-grid li { display:grid; gap:4px; padding:12px; border-radius:14px; border:1px solid rgba(255,255,255,.08); background:rgba(0,0,0,.2); }
+      #face-box .why-grid strong { font-size:13px; } #face-box .why-grid span { font-size:12px; color:#b7b1ab; }
+      #face-box .why-visual { border-radius:16px; border:1px solid rgba(255,42,58,.3); min-height:160px; background:
+        radial-gradient(circle at 50% 50%, rgba(255,42,58,.35), transparent 55%),
+        repeating-radial-gradient(circle at 50% 50%, transparent 0 10px, rgba(255,42,58,.12) 10px 11px); }
       @keyframes face-scan { from { top:12%; } to { top:82%; } }
       @keyframes face-spin { to { transform:rotate(360deg); } }
       @keyframes face-pop { from { transform:scale(.7); opacity:0; } to { transform:scale(1); opacity:1; } }
+      @media (max-width: 980px) {
+        #face-box .enroll-hero, #face-box .enroll-workspace, #face-box .why-face { grid-template-columns:1fr; }
+        #face-box .enroll-hero-visual { min-height:100px; }
+        #face-box.enroll #face-steps { grid-template-columns:repeat(2, minmax(0,1fr)); }
+      }
       @media (max-width: 800px) {
-        #face-box .scan-layout, #face-box.enroll .bio-panel { grid-template-columns:1fr; gap:12px; }
-        #face-box .scan-frame, #face-box.enroll .scan-frame { min-height:260px; aspect-ratio:4/3; max-height:none; }
-        #face-box.enroll .bio-panel > .face-actions { grid-column:1; grid-row:auto; }
+        #face-box .scan-layout { grid-template-columns:1fr; gap:14px; }
+        #face-box .scan-frame, #face-box.enroll .scan-frame { min-height:280px; }
+        #face-box .flow-steps { grid-template-columns:1fr; }
+        #face-box .why-grid { grid-template-columns:1fr; }
+        #face-box .feature-pills { flex-direction:column; align-items:stretch; }
       }
     </style>
   </section>
@@ -269,6 +371,8 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         if (!video.videoWidth) await new Promise((resolve) => { video.onloadeddata = resolve; });
         box.classList.add("live");
         if (enroll) box.classList.add("enroll");
+        const cameraStatusText = document.querySelector("#camera-status .status-text");
+        if (cameraStatusText) cameraStatusText.textContent = "Camera on";
         document.querySelector("#face-start").hidden = true;
         const options = new faceapi.TinyFaceDetectorOptions({
           inputSize: enroll ? 224 : 160,
@@ -301,6 +405,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           running = false;
           locked = true;
           box.classList.remove("live");
+          if (cameraStatusText) cameraStatusText.textContent = "Camera ready";
           captureButton.hidden = true;
           if (saveButton) saveButton.hidden = true;
           if (retakeButton) retakeButton.hidden = true;
