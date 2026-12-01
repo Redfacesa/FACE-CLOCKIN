@@ -16,14 +16,14 @@ Facilities managers, security operators, property and maintenance businesses tha
 | **Access** | Visitors, contractors, zones, credentials (NFC / QR / PIN / optional face) |
 | **Verify** | Job completion, handovers, approvals, append-only evidence |
 
-## How verification works
+## Face Clock (essential)
 
-Stations accept **face, NFC, QR or PIN**. Face is optional high-assurance — not the only method. Biometric templates stay tenant-isolated. Attendance and evidence history is append-only.
+**Face Clock** is the core station experience: live scan, red detection pointers, green on success. NFC, QR and PIN remain as backups when the camera cannot be used. Biometric templates stay tenant-isolated under POPIA. Attendance and evidence history is append-only.
 
 ## What a live workspace includes
 
-- Enrollment and consent for people on your sites  
-- Station clock-in / clock-out with red detection pointers → green on success  
+- Face Clock enrollment with consent  
+- Station Face Clock with red → green pointers  
 - NFC access cards in the business package  
 - Jobs, presence and reporting for payroll-ready hours  
 - Business card and Google review card in the setup package  

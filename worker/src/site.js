@@ -210,7 +210,7 @@ export function privacyPage() {
       <h2>5. Contact</h2>
       <p>Questions on processing, retention, or deletion: <a href="mailto:${BRAND.supportEmail}">${BRAND.supportEmail}</a> · ${BRAND.company} · ${BRAND.siteName}</p>
     </main>
-    <p class="foot">© ${BRAND.company}. Licensed software.</p>
+    <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
   </body></html>`;
 }
 
@@ -236,27 +236,37 @@ export function landingPage() {
       </div>
       <div class="hero-copy">
         <p class="hero-mark">CLOK <em>IT</em></p>
-        <h1>Proof of who showed up.</h1>
-        <p>Face, NFC, QR, or PIN. One identity. One record.</p>
-        <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#how">How it works</a></div>
+        <h1>Face Clock that proves who showed up.</h1>
+        <p>Live face scan with red detection pointers that turn green on success. NFC, QR and PIN stay as backups — Face Clock is the core.</p>
+        <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#face-clock">See Face Clock</a></div>
       </div>
     </section>
     <div class="strip" aria-hidden="true">
-      <div>Face<strong id="beat-face">Match</strong></div>
+      <div>Face Clock<strong id="beat-face">Scan</strong></div>
       <div>NFC<strong id="beat-nfc">Tap</strong></div>
       <div>QR<strong id="beat-qr">Scan</strong></div>
       <div>Record<strong id="beat-time">--:--</strong></div>
     </div>
-    <section class="section" id="how">
-      <h2>How Clok It works.</h2>
-      <p class="one">Four steps from enrollment to a payroll-ready report. Face is optional high-assurance — NFC, QR, or PIN always remain available.</p>
+    <section class="section" id="face-clock">
+      <h2>Face Clock is essential.</h2>
+      <p class="one">Clok It is built around live face recognition at the station — blink match, red pointers while scanning, green on success. That is the main clocking experience customers buy.</p>
       <div class="flow steps">
-        <article><span>01</span><strong>Enroll people</strong><p>Add employees, issue NFC/QR/PIN, and optionally enroll a face template with consent. Visitors get temporary QR passes.</p></article>
-        <article><span>02</span><strong>Open a station</strong><p>Put a tablet on the floor. Link it to a site and zone when you need access control as well as workforce clocking.</p></article>
-        <article><span>03</span><strong>Prove the action</strong><p>Clock in or out with face, NFC, QR, or PIN. Jobs, visitors, and asset handovers write the same identity record.</p></article>
+        <article><span>01</span><strong>Register the face</strong><p>After consent, enroll each person’s face template in your company only. No shared gallery across businesses.</p></article>
+        <article><span>02</span><strong>Scan on the station</strong><p>The tablet runs Face Clock on the floor. Red detection pointers guide the scan; green confirms the match.</p></article>
+        <article><span>03</span><strong>Prove the action</strong><p>Clock in or out with Face Clock first. NFC, QR or PIN remain available when the camera cannot be used.</p></article>
+        <article><span>04</span><strong>Report with identity</strong><p>Attendance, jobs and handovers stay tied to the same person. Export branded HTML or PDF. History is append-only.</p></article>
+      </div>
+      <p class="privacy-note">Biometric templates stay inside your company tenant under POPIA. Face Clock is the primary path; tag, PIN and QR are the backups. <a href="/privacy">Read privacy &amp; capacity</a>.</p>
+    </section>
+    <section class="section" id="how">
+      <h2>How the workspace runs.</h2>
+      <p class="one">From Face Clock enrollment to payroll-ready reports — one identity record across Workforce, Access and Verify.</p>
+      <div class="flow steps">
+        <article><span>01</span><strong>Enroll people</strong><p>Add employees, register Face Clock with consent, then issue NFC/QR/PIN as backup. Visitors get temporary QR passes.</p></article>
+        <article><span>02</span><strong>Open a station</strong><p>Put a tablet on the floor. Face Clock is the lead method; link a site and zone when you need access control too.</p></article>
+        <article><span>03</span><strong>Prove the action</strong><p>Clock with Face Clock. Fall back to NFC, QR or PIN if needed. Jobs, visitors and asset handovers write the same identity record.</p></article>
         <article><span>04</span><strong>Report hours</strong><p>Attendance becomes estimated hours and net pay per person. Export branded HTML or PDF. Nothing rewrites past events silently.</p></article>
       </div>
-      <p class="privacy-note">We store biometric templates for matching inside your company only — not a shared photo gallery, and not searchable across other businesses. <a href="/privacy">Read privacy &amp; capacity</a>.</p>
     </section>
     <section class="section" id="pricing">
       <h2>Setup unlocks it.</h2>
@@ -288,11 +298,11 @@ export function landingPage() {
       <h2>Put a station on the floor.</h2>
       <a class="btn" href="/signup">Register your business</a>
     </section>
-    <p class="foot">© ${BRAND.company}. Licensed software.</p>
+    <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
     <script>
       const beats = [
-        ["Match", "Tap", "Scan"],
-        ["Locked", "Ready", "PIN"],
+        ["Scan", "Tap", "Code"],
+        ["Match", "Ready", "PIN"],
         ["In", "Held", "Out"]
       ];
       let i = 0;
