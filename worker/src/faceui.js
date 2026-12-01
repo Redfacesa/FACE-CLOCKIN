@@ -1,6 +1,6 @@
 const MODEL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
 
-/** FACE-CLOCKIN Face Scanner Spec v1.0 — Phase 1 reliability + Phase 2 liveness. */
+/** FACE-CLOCKIN Face Scanner Spec v1.0. Phase 1 reliability + Phase 2 liveness. */
 const MIN_FACE_WIDTH = 160;
 const MIN_FACE_WIDTH_LIVE = 100;
 const MIN_DETECT_SCORE = 0.6;
@@ -525,7 +525,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                   missed = 0;
                   pushPadSample(pose, ear, dim, points);
                   if (!enroll && phase === "detect") {
-                    // Clocking: no blink/turn challenge — match as soon as the face is usable.
+                    // Clocking: no blink/turn challenge. Match as soon as the face is usable.
                     const usable = Math.abs(pose.yaw) < 0.7 && Math.abs(pose.pitch) < 0.7;
                     held = usable ? held + 1 : 0;
                     drawWire(found, usable ? "#3ddc84" : "#ff5a5a");
