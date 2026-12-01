@@ -98,7 +98,7 @@ import {
  startAssignment,
 } from "./ops.js";
 import { applyIndustryTemplate } from "./industry-templates.js";
-import { sendAdminLink, sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
+import { sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
 import { isComplimentaryEmail, monthlyZarCents, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
@@ -196,7 +196,7 @@ async function route(request, env, url, ctx) {
  },
  });
  }
- if (url.pathname === "/") return html(landingPage(), 200, "public, max-age=300");
+ if (url.pathname === "/") return html(landingPage(), 200, "public, max-age=60");
  if (url.pathname === "/privacy") return html(privacyPage(), 200, "public, max-age=300");
  if (url.pathname === "/unsubscribe") return html(unsubscribePage(), 200, "public, max-age=300");
  if (url.pathname === "/manifest.webmanifest") {
@@ -328,6 +328,23 @@ function isPlatformAdmin(env, email) {
  return platformAdmins(env).includes(String(email || "").toLowerCase());
 }
 
+function secureEqual(left, right) {
+ const a = String(left ?? "");
+ const b = String(right ?? "");
+ const max = Math.max(a.length, b.length);
+ let difference = a.length === b.length ? 0 : 1;
+ for (let index = 0; index < max; index += 1) {
+ difference |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);
+ }
+ return difference === 0;
+}
+
+function platformAdminPasswordOk(env, password) {
+ const expected = String(env.PLATFORM_ADMIN_PASSWORD || "");
+ if (!expected || !password) return false;
+ return secureEqual(expected, String(password));
+}
+
 async function documentsFor(env, applications) {
  const documentsByCompany = {};
  for (const item of applications) {
@@ -343,24 +360,36 @@ async function platformReview(request, env, url) {
  return redirect("/admin", clearAdminCookie());
  }
  if (url.pathname === "/admin/login" && request.method === "POST") {
- const token = await signSession(env.SESSION_SECRET, {
+ const form = await request.formData();
+ const email = String(form.get("email") || "").trim().toLowerCase();
+ const password = String(form.get("password") || "");
+ const allowed = isPlatformAdmin(env, email);
+ let passwordOk = allowed && platformAdminPasswordOk(env, password);
+ if (allowed && !passwordOk && password) {
+ try {
+ const account = await authenticate(env.DB, email, password);
+ if (account && isPlatformAdmin(env, account.email || email)) passwordOk = true;
+ } catch {
+ passwordOk = false;
+ }
+ }
+ if (!allowed || !passwordOk) {
+ return html(adminGate({ error: "Sign-in failed." }), 401);
+ }
+ const cookieToken = await signSession(env.SESSION_SECRET, {
  uid: "platform-admin",
  companyId: "platform",
  role: "platform",
- email: ownerEmail,
- exp: Date.now() + 30 * 60 * 1000,
+ email,
+ exp: Date.now() + 12 * 60 * 60 * 1000,
  });
- try {
- await sendAdminLink(env, { link: `${url.origin}/admin/enter?token=${encodeURIComponent(token)}`, email: ownerEmail });
- return html(adminGate({ sent: true, email: ownerEmail }));
- } catch (error) {
- return html(adminGate({ error: error.message || "The sign-in email could not be sent.", email: ownerEmail }), 503);
- }
+ return redirect("/admin", adminCookie(cookieToken));
  }
  if (url.pathname === "/admin/enter") {
+ // Legacy emailed links still redeem once, then use the same cookie desk.
  const session = await openToken(env.SESSION_SECRET, url.searchParams.get("token"));
  if (session?.role !== "platform" || !isPlatformAdmin(env, session.email)) {
- return html(adminGate({ error: "That sign-in link has expired. Request another.", email: ownerEmail }), 401);
+ return html(adminGate({ error: "Sign-in failed." }), 401);
  }
  const cookieToken = await signSession(env.SESSION_SECRET, {
  uid: "platform-admin",
@@ -372,7 +401,7 @@ async function platformReview(request, env, url) {
  return redirect("/admin", adminCookie(cookieToken));
  }
  const admin = await platformOwner(request, env);
- if (!admin) return html(adminGate({ email: ownerEmail }));
+ if (!admin) return html(adminGate());
  const documentMatch = url.pathname.match(/^\/admin\/documents\/([^/]+)$/);
  if (documentMatch) {
  const document = await businessDocument(env.DB, documentMatch[1]);

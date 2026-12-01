@@ -2,6 +2,8 @@ import { BRAND } from "./brand.js";
 import { INDUSTRIES } from "./platform.js";
 import { PACKAGE_INCLUDES, PRICING, packageIncludesHtml, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
+export { landingPage } from "./landing.js";
+
 function escapeHtml(value) {
  return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
@@ -82,79 +84,21 @@ const publicStyle = `
  }
 `;
 
-const landingStyle = `
+const chromeStyle = `
  :root { color-scheme: dark; --ink:#f6f4f2; --muted:#9e978f; --line:rgba(255,255,255,.12); --red:#ff2a3a; --bg:#070709; }
  * { box-sizing: border-box; }
- body { margin:0; color:var(--ink); background:var(--bg); font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.45; overflow-x:hidden; }
+ body { margin:0; color:var(--ink); background:var(--bg); font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.45; }
  a { color:inherit; text-decoration:none; }
- .top { position:fixed; inset:0 0 auto; z-index:6; display:flex; justify-content:space-between; align-items:center; padding:18px 5vw; background:linear-gradient(180deg, rgba(7,7,9,.88), transparent); }
- .brand { display:flex; align-items:center; }
- .brand img { height:42px; width:auto; display:block; background:transparent; }
+ .top { position:fixed; inset:0 0 auto; z-index:6; display:flex; justify-content:space-between; align-items:center; padding:18px 5vw; background:rgba(7,7,9,.9); border-bottom:1px solid rgba(255,42,58,.28); }
+ .brand img { height:42px; width:auto; display:block; }
  .nav { display:flex; gap:10px; align-items:center; }
  .btn { background:linear-gradient(180deg,#ff3144,#9f1224); color:#fff; border:0; border-radius:16px; padding:12px 18px; font:inherit; display:inline-block; box-shadow:0 0 20px rgba(255,42,58,.35); cursor:pointer; }
  .btn.quiet { background:transparent; border:1px solid rgba(255,255,255,.2); box-shadow:none; }
- .hero {
- min-height:100vh; min-height:100dvh; display:grid; place-items:end start; padding:0;
- position:relative; isolation:isolate;
- background:
- radial-gradient(900px 420px at 70% 35%, rgba(255,42,58,.28), transparent 58%),
- radial-gradient(700px 380px at 15% 80%, rgba(255,42,58,.12), transparent 55%),
- linear-gradient(180deg, #0a0a0c 0%, #070709 55%, #050506 100%);
- }
- .hero-plane { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
- .hero-plane svg { position:absolute; width:min(92vw, 720px); height:auto; right:-4vw; top:8vh; opacity:.9; filter:drop-shadow(0 0 40px rgba(255,42,58,.25)); animation:float 7s ease-in-out infinite; }
- .scan { position:absolute; left:18%; right:18%; height:2px; background:linear-gradient(90deg, transparent, #fff, transparent); box-shadow:0 0 22px #fff; animation:scan 2.4s ease-in-out infinite alternate; }
- .pointer { fill:var(--red); filter:drop-shadow(0 0 8px var(--red)); animation:pulse 1.8s ease-in-out infinite; }
- .hero-copy { position:relative; z-index:2; padding:22vh 5vw 12vh; max-width:38rem; }
- .hero-mark { margin:0 0 18px; font-size:clamp(42px, 8vw, 92px); letter-spacing:.02em; font-weight:650; line-height:.9; }
- .hero-mark em { color:var(--red); font-style:normal; }
- .hero-copy h1 { margin:0 0 14px; font-size:clamp(28px, 4.2vw, 44px); font-weight:560; letter-spacing:-.035em; line-height:1.05; max-width:16ch; }
- .hero-copy p { margin:0; color:var(--muted); font-size:17px; max-width:34ch; }
- .actions { display:flex; gap:12px; flex-wrap:wrap; margin-top:28px; }
- .strip { display:flex; gap:28px; flex-wrap:wrap; padding:28px 5vw; border-top:1px solid var(--line); color:var(--muted); font-size:13px; letter-spacing:.14em; text-transform:uppercase; }
- .strip strong { display:block; margin-top:6px; color:var(--ink); font-size:18px; letter-spacing:-.02em; text-transform:none; font-weight:560; }
- .section { padding:72px 5vw; border-top:1px solid var(--line); }
- .section h2 { margin:0 0 10px; font-size:clamp(28px, 3.4vw, 40px); letter-spacing:-.03em; font-weight:560; max-width:16ch; }
- .section .one { margin:0 0 28px; color:var(--muted); max-width:40ch; }
- .flow { display:grid; grid-template-columns:repeat(4, 1fr); gap:0; }
- .flow article { padding:22px 18px 22px 0; border-right:1px solid var(--line); }
- .flow article:last-child { border-right:0; padding-right:0; }
- .flow span { display:block; color:var(--red); letter-spacing:.16em; font-size:11px; margin-bottom:10px; }
- .flow strong { display:block; font-size:22px; letter-spacing:-.03em; font-weight:560; }
- .flow.steps p { margin:10px 0 0; color:var(--muted); font-size:14px; line-height:1.45; max-width:28ch; }
- .privacy-note { margin:28px 0 0; color:var(--muted); font-size:14px; max-width:54ch; }
- .privacy-note a { color:#fff; text-decoration:underline; text-underline-offset:3px; }
- .price { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; }
- .price article { border:1px solid var(--line); border-radius:28px; padding:28px; background:rgba(255,255,255,.03); }
- .price article.featured { border-color:rgba(255,42,58,.5); box-shadow:0 0 48px rgba(255,42,58,.14); }
- .price .tag { display:inline-block; margin:0 0 12px; color:#d7ffea; border:1px solid rgba(61,220,132,.4); border-radius:999px; padding:4px 10px; font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
- .price .kicker { margin:0; color:var(--red); letter-spacing:.16em; text-transform:uppercase; font-size:12px; }
- .price strong { display:block; margin:10px 0 6px; font-size:clamp(36px, 5vw, 52px); letter-spacing:-.05em; font-variant-numeric:tabular-nums; }
- .price .dual { color:var(--muted); margin:0 0 16px; }
- .price .spec { list-style:none; margin:0; padding:0; display:grid; gap:8px; color:var(--muted); font-size:14px; }
- .price .spec li { display:flex; gap:10px; }
- .price .spec li::before { content:""; width:6px; height:6px; margin-top:8px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); flex:0 0 auto; }
- .close { padding:80px 5vw 96px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:24px; align-items:end; flex-wrap:wrap; }
- .close h2 { margin:0; font-size:clamp(32px, 5vw, 56px); letter-spacing:-.04em; font-weight:560; max-width:10ch; }
  .foot { color:var(--muted); font-size:13px; padding:0 5vw 28px; }
- @keyframes scan { from { top:18%; } to { top:72%; } }
- @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-14px); } }
- @keyframes pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
- @media (max-width:860px) {
- .top { padding-top:calc(14px + env(safe-area-inset-top, 0px)); }
- .top, .hero-copy, .strip, .section, .close, .foot { padding-left:18px; padding-right:18px; }
- .hero-plane svg { right:-18vw; top:4vh; width:110vw; opacity:.55; }
- .hero-copy { padding-top:28vh; padding-bottom:10vh; }
- .flow, .price { grid-template-columns:1fr; }
- .flow article { border-right:0; border-bottom:1px solid var(--line); padding:18px 0; }
- .flow.steps p { max-width:none; }
- .actions .btn { width:100%; text-align:center; }
- .nav .btn.quiet:first-child { display:none; }
- }
 `;
 
 export function privacyPage() {
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><title>Privacy &amp; capacity · ${BRAND.product}</title><style>${landingStyle}
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><title>Privacy &amp; capacity · ${BRAND.product}</title><style>${chromeStyle}
  .doc { max-width:720px; margin:0 auto; padding:120px 5vw 80px; }
  .doc h1 { margin:0 0 12px; font-size:clamp(32px, 5vw, 48px); letter-spacing:-.04em; }
  .doc h2 { margin:36px 0 10px; font-size:22px; letter-spacing:-.02em; }
@@ -215,7 +159,7 @@ export function privacyPage() {
 }
 
 export function unsubscribePage() {
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#070709"><title>Unsubscribe · ${BRAND.product}</title><style>${landingStyle}</style></head><body>
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#070709"><title>Unsubscribe · ${BRAND.product}</title><style>${chromeStyle}</style></head><body>
  <header class="top">
  <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="42" alt="${BRAND.product}"></a>
  <nav class="nav"><a class="btn quiet" href="/">Home</a><a class="btn" href="/signup">Register</a></nav>
@@ -228,116 +172,6 @@ export function unsubscribePage() {
  <p class="row" style="margin-top:22px"><a class="btn" href="mailto:${BRAND.supportEmail}?subject=Unsubscribe%20Clok%20It">Email to unsubscribe</a><a class="btn quiet" href="/">Back to Clok It</a></p>
  </main>
  <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
- </body></html>`;
-}
-
-export function landingPage() {
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><title>${BRAND.product}</title><style>${landingStyle}</style></head><body>
- <header class="top">
- <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="42" alt="${BRAND.product}"></a>
- <nav class="nav"><a class="btn quiet" href="/privacy">Privacy</a><a class="btn quiet" href="/login">Login</a><a class="btn" href="/signup">Register</a></nav>
- </header>
- <section class="hero">
- <div class="hero-plane" aria-hidden="true">
- <svg viewBox="0 0 200 240">
- <ellipse cx="100" cy="108" rx="48" ry="64" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>
- <path d="M60 102 Q78 92 92 102" fill="none" stroke="#fff" stroke-width="1.1"/>
- <path d="M108 102 Q122 92 140 102" fill="none" stroke="#fff" stroke-width="1.1"/>
- <path d="M100 110 V142" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.1"/>
- <path d="M82 158 Q100 172 118 158" fill="none" stroke="#fff" stroke-width="1.1"/>
- <path d="M68 74 Q100 52 132 74" fill="none" stroke="rgba(255,42,58,.95)" stroke-width="1.3"/>
- <circle class="pointer" cx="78" cy="106" r="3"/><circle class="pointer" cx="122" cy="106" r="3"/>
- <circle class="pointer" cx="100" cy="148" r="2.5"/>
- </svg>
- <span class="scan"></span>
- </div>
- <div class="hero-copy">
- <p class="hero-mark">CLOK <em>IT</em></p>
- <h1>Face Clock that proves who showed up.</h1>
- <p>Live face scan with red detection pointers that turn green on success. NFC, QR and PIN stay as backups. Face Clock is the core.</p>
- <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#face-clock">See Face Clock</a></div>
- </div>
- </section>
- <div class="strip" aria-hidden="true">
- <div>Face Clock<strong id="beat-face">Scan</strong></div>
- <div>NFC<strong id="beat-nfc">Tap</strong></div>
- <div>QR<strong id="beat-qr">Scan</strong></div>
- <div>Record<strong id="beat-time">--:--</strong></div>
- </div>
- <section class="section" id="face-clock">
- <h2>Face Clock is essential.</h2>
-      <p class="one">Clok It is built around live face recognition at the station. Blink match, red pointers while scanning, green on success. That is the main clocking experience customers buy.</p>
- <div class="flow steps">
- <article><span>01</span><strong>Register the face</strong><p>After consent, enroll each person’s face template in your company only. No shared gallery across businesses.</p></article>
- <article><span>02</span><strong>Scan on the station</strong><p>The tablet runs Face Clock on the floor. Red detection pointers guide the scan; green confirms the match.</p></article>
- <article><span>03</span><strong>Prove the action</strong><p>Clock in or out with Face Clock first. NFC, QR or PIN remain available when the camera cannot be used.</p></article>
- <article><span>04</span><strong>Report with identity</strong><p>Attendance, jobs and handovers stay tied to the same person. Export branded HTML or PDF. History is append-only.</p></article>
- </div>
- <p class="privacy-note">Biometric templates stay inside your company tenant under POPIA. Face Clock is the primary path; tag, PIN and QR are the backups. <a href="/privacy">Read privacy &amp; capacity</a>.</p>
- </section>
- <section class="section" id="how">
- <h2>How the workspace runs.</h2>
-      <p class="one">From Face Clock enrollment to payroll-ready reports. One identity record across Workforce, Access and Verify.</p>
- <div class="flow steps">
- <article><span>01</span><strong>Enroll people</strong><p>Add employees, register Face Clock with consent, then issue NFC/QR/PIN as backup. Visitors get temporary QR passes.</p></article>
- <article><span>02</span><strong>Open a station</strong><p>Put a tablet on the floor. Face Clock is the lead method; link a site and zone when you need access control too.</p></article>
- <article><span>03</span><strong>Prove the action</strong><p>Clock with Face Clock. Fall back to NFC, QR or PIN if needed. Jobs, visitors and asset handovers write the same identity record.</p></article>
- <article><span>04</span><strong>Report hours</strong><p>Attendance becomes estimated hours and net pay per person. Export branded HTML or PDF. Nothing rewrites past events silently.</p></article>
- </div>
- </section>
- <section class="section" id="pricing">
- <h2>Setup unlocks it.</h2>
- <p class="one">Pay once for up to ${PRICING.includedSeats} employees. Monthly maintenance is compulsory. Add people and the monthly fee rises at ${PRICING.perSeatZar} each.</p>
- <div class="price">
- <article class="featured">
- <span class="tag">Required</span>
- <p class="kicker">Business setup</p>
- <strong>${PRICING.setupZar}</strong>
- <p class="dual">${PRICING.setupUsd} · one-time · ${PRICING.includedSeats} employees</p>
- <ul class="spec">${packageIncludesHtml(escapeHtml)}</ul>
- </article>
- <article>
- <span class="tag">Compulsory</span>
- <p class="kicker">Monthly maintenance</p>
- <strong>${PRICING.subZar}</strong>
- <p class="dual">${PRICING.subUsd} / mo · ${PRICING.includedSeats} × ${PRICING.perSeatZar}</p>
- <ul class="spec">
- <li>Compulsory while the workspace is live</li>
- <li>Rises by ${PRICING.perSeatZar} for each employee above ${PRICING.includedSeats}</li>
- <li>NFC access card, business card, and review card in the package</li>
- <li>Extra NFC cards at ${PRICING.cardZar}</li>
- <li>Red Face accounts complimentary</li>
- </ul>
- </article>
- </div>
- </section>
- <section class="close">
- <h2>Put a station on the floor.</h2>
- <a class="btn" href="/signup">Register your business</a>
- </section>
- <p class="foot">© Red Face (Pty) Ltd. Licensed software.</p>
- <script>
- const beats = [
- ["Scan", "Tap", "Code"],
- ["Match", "Ready", "PIN"],
- ["In", "Held", "Out"]
- ];
- let i = 0;
- const face = document.querySelector("#beat-face");
- const nfc = document.querySelector("#beat-nfc");
- const qr = document.querySelector("#beat-qr");
- const clock = document.querySelector("#beat-time");
- function tick() {
- const row = beats[i % beats.length];
- face.textContent = row[0];
- nfc.textContent = row[1];
- qr.textContent = row[2];
- clock.textContent = new Intl.DateTimeFormat("en-ZA", { hour: "2-digit", minute: "2-digit" }).format(new Date());
- i += 1;
- }
- tick();
- setInterval(tick, 2200);
- </script>
  </body></html>`;
 }
 
@@ -484,17 +318,24 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
  </body></html>`;
 }
 
-export function adminGate({ sent = false, error = "", email = "info@redface.co.za" } = {}) {
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Platform admin</title><style>${publicStyle}</style></head><body>
- <header class="top"><a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a><nav><a class="btn quiet" href="/login">Company login</a></nav></header>
- <main>
- <p class="kicker">Platform only</p>
- <h1>Approve businesses</h1>
- <p class="lead">This is the Red Face platform desk. It is separate from company login. Use the email link to open approvals. Your company workspace still uses Business login at /login.</p>
- ${sent ? `<p>The platform sign-in link is on its way to ${escapeHtml(email)}.</p>` : ""}
+export function adminGate({ error = "" } = {}) {
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><title>Sign in</title><style>${publicStyle}
+ .gate-slim { max-width:420px; margin:10vh auto 0; padding:0 18px 48px; }
+ .gate-slim h1 { font-size:clamp(28px,4vw,34px); margin:0 0 8px; }
+ .gate-slim form { display:grid; gap:14px; margin-top:22px; }
+ .gate-slim label { display:grid; gap:6px; font-size:13px; color:var(--muted); }
+ .gate-slim input { background:rgba(0,0,0,.35); color:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font:inherit; }
+ </style></head><body>
+ <main class="gate-slim">
+ <p class="mark">CLOK <em>IT</em></p>
+ <h1>Sign in</h1>
+ <p class="lead">Authorised operators only.</p>
  ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
- <form method="post" action="/admin/login"><button class="btn" type="submit">Email platform sign-in link</button></form>
- <p class="lead" style="margin-top:22px">Company owners with employees sign in here: <a href="/login">Business login</a></p>
+ <form method="post" action="/admin/login" autocomplete="on">
+ <label>Email<input name="email" type="email" required autocomplete="username"></label>
+ <label>Password<input name="password" type="password" required minlength="4" autocomplete="current-password"></label>
+ <button class="btn" type="submit">Continue</button>
+ </form>
  </main>
  </body></html>`;
 }
@@ -537,11 +378,11 @@ export function reviewPage({ applications, documentsByCompany, incidents = [], e
  .notice{padding:12px 14px;border:1px solid #2f6b45;background:#f3faf5;margin:0 0 18px}
  button:disabled{opacity:.45;cursor:not-allowed}
  </style></head><body>
- <header class="top"><a class="brand" href="/admin"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
+ <header class="top"><a class="brand" href="/admin"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a><nav><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out</button></form></nav></header>
  <main>
- <p class="kicker">Platform owner · ${escapeHtml(email)}</p>
+ <p class="kicker">Internal · ${escapeHtml(email)}</p>
  <h1>Business applications</h1>
- <p class="lead">Approvals stay here. Your own company with employees uses Business login and opens /app, not this desk.</p>
+ <p class="lead">Approvals, live workspaces, and incident log for Clok It operators.</p>
  ${notice ? `<p class="notice">${escapeHtml(notice)}</p>` : ""}
  ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
  <h2>When something breaks</h2>

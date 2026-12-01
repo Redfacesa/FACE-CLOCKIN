@@ -129,7 +129,6 @@ export function loginPage({ error = "" } = {}) {
  </div>
  </section>
  </form>
- <p class="auth-secondary"><a href="/admin">Platform admin / approvals</a></p>
  </main>
  <script>
  const form = document.querySelector("#login-form");
