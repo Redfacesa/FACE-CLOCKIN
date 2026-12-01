@@ -4,7 +4,7 @@ import { rands } from "./payroll.js";
 import { INDUSTRIES, PLANS } from "./platform.js";
 import { BRAND } from "./brand.js";
 import { INDUSTRY_PACKS, INDUSTRY_TEMPLATE_IDS } from "./industry-templates.js";
-import { PACKAGE_INCLUDES, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
+import { PACKAGE_INCLUDES, PRICING, billedSeats, monthlyZarLabel, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
 const NAV = [
   ["Overview", "/app", "overview"],
@@ -108,7 +108,7 @@ export function pendingPage({ email, warning = "", verifyLink = "" }) {
       <ol class="lead" style="padding-left:1.2em">
         <li>Open the email and tap the verification link, or use the on-page link below if Gmail is slow.</li>
         <li>Sign in with that same email.</li>
-        <li>Pay setup (${setupProductLabel()}) on Paystack. That covers NFC cards, business cards, Google review, QR clock-in, and monthly time plus salary reports with maintenance. Then Red Face unlocks.</li>
+        <li>Pay setup (${setupProductLabel()}) for up to ${PRICING.includedSeats} employees, then compulsory monthly maintenance (${subscriptionProductLabel()}). Package includes NFC access card, business card, and review card. Extra seats add ${PRICING.perSeatZar} / mo. Then Red Face unlocks.</li>
       </ol>
       ${verifyLink ? `<p class="lead"><a class="button" href="${escapeHtml(verifyLink)}">Verify email now</a></p>
       <p class="muted">Keep this tab open. The same link is in the email from info@redface.co.za.</p>` : ""}
@@ -647,16 +647,17 @@ export function reportsPage({ user, report, month, locked = false, notice = "", 
 }
 
 export function billingPage({ user, subscription, used, notice = "" }) {
-  const limit = subscription?.employee_limit ?? PLANS.business.limit;
   const subscribed = subscription?.status === "active";
   const paid = Boolean(user.paid_at);
+  const seats = billedSeats(used);
+  const monthlyLabel = subscriptionProductLabel(used);
   const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
   const includes = `<ul>${PACKAGE_INCLUDES.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
   const paidAt = user.paid_at ? String(user.paid_at).slice(0, 19).replace("T", " ") : "";
   return app(user, "Billing", `
-    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Billing</h1><p class="muted">Pay setup → Red Face approves → access opens. Setup ${setupProductLabel()} unlocks review. Maintenance ${subscriptionProductLabel()} keeps NFC cards, business cards, Google review, QR clock-in, and monthly reports running. Red Face accounts stay complimentary.</p></div></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Billing</h1><p class="muted">Setup ${setupProductLabel()} covers up to ${PRICING.includedSeats} employees (NFC access card, business card, review card). Monthly maintenance is compulsory: ${PRICING.subZar} for ${PRICING.includedSeats} seats (${PRICING.perSeatZar} each). Add employees and monthly rises. Red Face accounts stay complimentary.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
-    <section class="stats">${stat("Setup", paid ? "Paid" : "Due")}${stat("Plan", subscribed ? "Business" : "Pending")}${stat("Employee limit", String(limit))}${stat("Active employees", used)}${stat("Maintenance", subscribed ? subscriptionProductLabel() : "Not active")}</section>
+    <section class="stats">${stat("Setup", paid ? "Paid" : "Due")}${stat("Plan", subscribed ? "Business" : "Pending")}${stat("Included seats", String(PRICING.includedSeats))}${stat("Active employees", used)}${stat("Billed seats", String(seats))}${stat("Maintenance due", `${monthlyZarLabel(used)} / mo`)}</section>
     ${paid ? `<section class="card">
       <p class="eyebrow">Setup receipt</p>
       <h2>Payment recorded</h2>
@@ -664,10 +665,12 @@ export function billingPage({ user, subscription, used, notice = "" }) {
       <p class="muted">The email receipt is the record. You do not need to upload anything for Red Face unlock.</p>
       <form method="post" action="/app/billing/resend-receipt"><button class="button quiet" type="submit">Resend receipt email</button></form>
     </section>` : ""}
-    <section class="card"><p class="eyebrow">Package includes</p>${includes}</section>
+    <section class="card"><p class="eyebrow">Package includes</p>${includes}
+      <p class="muted">Base package seats: ${PRICING.includedSeats}. Current billed seats: ${seats}. Monthly now: ${escapeHtml(monthlyLabel)}.</p>
+    </section>
     <section class="stations">
-      ${paid ? "" : product("setup", "Business setup", setupProductLabel(), "One-time Paystack charge. Required before Red Face unlocks the workspace and package delivery.")}
-      ${subscribed ? "" : product("plan", "Monthly maintenance", subscriptionProductLabel(), "Keeps NFC access cards, business cards, Google review kit, QR clock-in, and monthly time plus salary reports active.")}
+      ${paid ? "" : product("setup", "Business setup", setupProductLabel(), `One-time Paystack charge for up to ${PRICING.includedSeats} employees. Required before Red Face unlocks the workspace and delivers NFC access, business, and review cards.`)}
+      ${subscribed ? "" : product("plan", "Monthly maintenance (compulsory)", monthlyLabel, `Compulsory while live. ${PRICING.perSeatZar} per employee seat. Minimum ${PRICING.includedSeats} seats (${PRICING.subZar}). Keeps package, QR clock-in, and monthly reports active.`)}
       ${product("card", "Extra NFC access card", PRICING.cardZar, "Additional employee access card beyond the package allocation.")}
       ${product("card_setup", "Card setup", PRICING.cardSetupZar, "Writing that employee's credential onto the card.")}
     </section>`);

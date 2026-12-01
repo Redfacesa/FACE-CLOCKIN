@@ -8,7 +8,8 @@ import { isComplimentaryEmail, PRICING } from "./pricing.js";
 export const INDUSTRIES = ["Restaurant", "Hotel", "Construction", "Retail", "Security", "Factory", "Office", "Cleaning", "Other"];
 export const PLANS = {
   free: { label: "Complimentary", limit: 500 },
-  business: { label: "Business", limit: 500 },
+  /** Base package seats; monthly rises at R200 per employee above this. */
+  business: { label: "Business", limit: 10 },
 };
 export const NOTICE_VERSION = "2026-11-workforce-v1";
 const PAGE_SIZE = 24;

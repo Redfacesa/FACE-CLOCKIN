@@ -1,0 +1,58 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/Users/admin/Library/Developer/Xcode/DerivedData/TryClockIn-afrymhiihpsqhsgoyzlnypnkkptb/Build/Intermediates.noindex/ArchiveIntermediates/TryClockIn/InstallationBuildProductsLocation/Applications/TryClockIn.app/TryClockIn'
+relocations:
+  - { offset: 0x51FA3, size: 0x8, addend: 0x0, symName: ___swift_instantiateConcreteTypeFromMangledNameV2, symObjAddr: 0x118, symBinAddr: 0x100004000, symSize: 0x50 }
+  - { offset: 0x51FB7, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewVAC7SwiftUI0E0AAWl', symObjAddr: 0x16C, symBinAddr: 0x100004054, symSize: 0x40 }
+  - { offset: 0x51FCB, size: 0x8, addend: 0x0, symName: '_$s7SwiftUI11WindowGroupVy10TryClockIn11StationViewVGACyxGAA5SceneAAWl', symObjAddr: 0x1AC, symBinAddr: 0x100004094, symSize: 0x50 }
+  - { offset: 0x51FDF, size: 0x8, addend: 0x0, symName: ___swift_instantiateConcreteTypeFromMangledNameAbstractV2, symObjAddr: 0x1FC, symBinAddr: 0x1000040E4, symSize: 0x54 }
+  - { offset: 0x51FF3, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn0abC3AppVAC7SwiftUI0D0AAWl', symObjAddr: 0x280, symBinAddr: 0x100004138, symSize: 0x40 }
+  - { offset: 0x52007, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn0abC3AppV7SwiftUI0D0AA4BodyAdEP_AD5ScenePWT', symObjAddr: 0x414, symBinAddr: 0x1000042C8, symSize: 0x10 }
+  - { offset: 0x5201B, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn0abC3AppVMa', symObjAddr: 0x424, symBinAddr: 0x1000042D8, symSize: 0x10 }
+  - { offset: 0x520FC, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn0abC3AppV7SwiftUI0D0AadEP4body4BodyQzvgTW', symObjAddr: 0x2C4, symBinAddr: 0x100004178, symSize: 0x118 }
+  - { offset: 0x5215C, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn0abC3AppV7SwiftUI0D0AadEPxycfCTW', symObjAddr: 0x3DC, symBinAddr: 0x100004290, symSize: 0x4 }
+  - { offset: 0x521A8, size: 0x8, addend: 0x0, symName: _main, symObjAddr: 0x3E0, symBinAddr: 0x100004294, symSize: 0x34 }
+  - { offset: 0x525D3, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewV7SwiftUI0E0AA4BodyAdEP_AGWT', symObjAddr: 0x584, symBinAddr: 0x1000046A4, symSize: 0x10 }
+  - { offset: 0x525E7, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAaD4ViewPWb', symObjAddr: 0x594, symBinAddr: 0x1000046B4, symSize: 0x24 }
+  - { offset: 0x525FB, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVMa', symObjAddr: 0x5B8, symBinAddr: 0x1000046D8, symSize: 0x38 }
+  - { offset: 0x5260F, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI4ViewAA4BodyAdEP_AGWT', symObjAddr: 0x5F0, symBinAddr: 0x100004710, symSize: 0xC }
+  - { offset: 0x52623, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewVMa', symObjAddr: 0x5FC, symBinAddr: 0x10000471C, symSize: 0x10 }
+  - { offset: 0x52637, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwCP', symObjAddr: 0x60C, symBinAddr: 0x10000472C, symSize: 0x3C }
+  - { offset: 0x5264B, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwxx', symObjAddr: 0x648, symBinAddr: 0x100004768, symSize: 0x34 }
+  - { offset: 0x5265F, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwcp', symObjAddr: 0x67C, symBinAddr: 0x10000479C, symSize: 0x44 }
+  - { offset: 0x52673, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwca', symObjAddr: 0x6C0, symBinAddr: 0x1000047E0, symSize: 0x44 }
+  - { offset: 0x52687, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwtk', symObjAddr: 0x704, symBinAddr: 0x100004824, symSize: 0x44 }
+  - { offset: 0x5269B, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwta', symObjAddr: 0x748, symBinAddr: 0x100004868, symSize: 0x44 }
+  - { offset: 0x526AF, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwet', symObjAddr: 0x78C, symBinAddr: 0x1000048AC, symSize: 0xC }
+  - { offset: 0x526C3, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVwst', symObjAddr: 0x7D4, symBinAddr: 0x1000048F4, symSize: 0xC }
+  - { offset: 0x526D7, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellVMr', symObjAddr: 0x820, symBinAddr: 0x100004940, symSize: 0x68 }
+  - { offset: 0x526EB, size: 0x8, addend: 0x0, symName: '_$s7SwiftUI15ModifiedContentVy10TryClockIn8WebShellVAA30_SafeAreaRegionsIgnoringLayoutVGACyxq_GAA4ViewA2aKRzAA0O8ModifierR_rlWl', symObjAddr: 0x88C, symBinAddr: 0x1000049AC, symSize: 0x88 }
+  - { offset: 0x528AD, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewV7SwiftUI0E0AadEP05_makeE04view6inputsAD01_E7OutputsVAD11_GraphValueVyxG_AD01_E6InputsVtFZTW', symObjAddr: 0x18C, symBinAddr: 0x1000042EC, symSize: 0x4 }
+  - { offset: 0x528C1, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewV7SwiftUI0E0AadEP05_makeE4List4view6inputsAD01_eI7OutputsVAD11_GraphValueVyxG_AD01_eI6InputsVtFZTW', symObjAddr: 0x190, symBinAddr: 0x1000042F0, symSize: 0x4 }
+  - { offset: 0x528D5, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewV7SwiftUI0E0AadEP14_viewListCount6inputsSiSgAD01_eiJ6InputsV_tFZTW', symObjAddr: 0x194, symBinAddr: 0x1000042F4, symSize: 0x4 }
+  - { offset: 0x52902, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn11StationViewV7SwiftUI0E0AadEP4body4BodyQzvgTW', symObjAddr: 0x198, symBinAddr: 0x1000042F8, symSize: 0xFC }
+  - { offset: 0x52ABA, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV10makeUIView7contextSo9WKWebViewC7SwiftUI0G20RepresentableContextVyACG_tF', symObjAddr: 0x2CC, symBinAddr: 0x1000043F4, symSize: 0x188 }
+  - { offset: 0x52B7A, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP04makeH07context0H4TypeQzAD0hI7ContextVyxG_tFTW', symObjAddr: 0x458, symBinAddr: 0x10000457C, symSize: 0x4 }
+  - { offset: 0x52B99, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP09dismantleH0_11coordinatory0H4TypeQz_11CoordinatorQztFZTW', symObjAddr: 0x460, symBinAddr: 0x100004580, symSize: 0x4 }
+  - { offset: 0x52BAD, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP15makeCoordinator0K0QzyFTW', symObjAddr: 0x464, symBinAddr: 0x100004584, symSize: 0x4 }
+  - { offset: 0x52BC1, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP19_identifiedViewTree2inAD011_IdentifiedkL0O0H4TypeQz_tFTW', symObjAddr: 0x468, symBinAddr: 0x100004588, symSize: 0x4 }
+  - { offset: 0x52BD5, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP12sizeThatFits_6uiView7contextSo6CGSizeVSgAD08ProposedN4SizeV_0H4TypeQzAD0hI7ContextVyxGtFTW', symObjAddr: 0x46C, symBinAddr: 0x10000458C, symSize: 0x4 }
+  - { offset: 0x52BE9, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP21_overrideSizeThatFits_2in6uiViewySo6CGSizeVz_AD09_ProposedK0V0H4TypeQztFTW', symObjAddr: 0x470, symBinAddr: 0x100004590, symSize: 0x4 }
+  - { offset: 0x52BFD, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP21_overrideLayoutTraits_3foryAD01_kL0Vz_0H4TypeQztFTW', symObjAddr: 0x474, symBinAddr: 0x100004594, symSize: 0x4 }
+  - { offset: 0x52C11, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP24_modifyBridgedViewInputsyyAD01_lM0VzFZTW', symObjAddr: 0x478, symBinAddr: 0x100004598, symSize: 0x4 }
+  - { offset: 0x52C25, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI19UIViewRepresentableAadEP14_layoutOptionsyAD013_PlatformViewi6LayoutK0V0H4TypeQzFZTW', symObjAddr: 0x47C, symBinAddr: 0x10000459C, symSize: 0x14 }
+  - { offset: 0x52C39, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI4ViewAadEP05_makeH04view6inputsAD01_H7OutputsVAD11_GraphValueVyxG_AD01_H6InputsVtFZTW', symObjAddr: 0x490, symBinAddr: 0x1000045B0, symSize: 0x60 }
+  - { offset: 0x52C4D, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI4ViewAadEP05_makeH4List4view6inputsAD01_hJ7OutputsVAD11_GraphValueVyxG_AD01_hJ6InputsVtFZTW', symObjAddr: 0x4F0, symBinAddr: 0x100004610, symSize: 0x60 }
+  - { offset: 0x52C61, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn8WebShellV7SwiftUI4ViewAadEP4body4BodyQzvgTW', symObjAddr: 0x550, symBinAddr: 0x100004670, symSize: 0x34 }
+  - { offset: 0x52E7C, size: 0x8, addend: 0x0, symName: '_$sSo8NSObjectCMa', symObjAddr: 0x18, symBinAddr: 0x100004A88, symSize: 0x44 }
+  - { offset: 0x52E9C, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ColorResourceVSHAASQWb', symObjAddr: 0x3E4, symBinAddr: 0x100004C30, symSize: 0x4 }
+  - { offset: 0x52EB0, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ColorResourceVACSQAAWl', symObjAddr: 0x3E8, symBinAddr: 0x100004C34, symSize: 0x40 }
+  - { offset: 0x52EC4, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ImageResourceVSHAASQWb', symObjAddr: 0x428, symBinAddr: 0x100004C74, symSize: 0x4 }
+  - { offset: 0x52ED8, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ImageResourceVACSQAAWl', symObjAddr: 0x42C, symBinAddr: 0x100004C78, symSize: 0x40 }
+  - { offset: 0x52EEC, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn19ResourceBundleClass33_8EB829BAFF2B8256C308AB6C50C42B99LLCMa', symObjAddr: 0x46C, symBinAddr: 0x100004CB8, symSize: 0x20 }
+  - { offset: 0x52F00, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ColorResourceVwxx', symObjAddr: 0x490, symBinAddr: 0x100004CDC, symSize: 0x28 }
+  - { offset: 0x52F14, size: 0x8, addend: 0x0, symName: ___swift_memcpy24_8, symObjAddr: 0x4BC, symBinAddr: 0x100004D08, symSize: 0x14 }
+  - { offset: 0x52F28, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ColorResourceVMa', symObjAddr: 0x4DC, symBinAddr: 0x100004D28, symSize: 0x10 }
+  - { offset: 0x52F3C, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn13ImageResourceVMa', symObjAddr: 0x650, symBinAddr: 0x100004E9C, symSize: 0x10 }
+  - { offset: 0x52F5C, size: 0x8, addend: 0x0, symName: '_$s10TryClockIn19ResourceBundleClass33_8EB829BAFF2B8256C308AB6C50C42B99LLCfD', symObjAddr: 0x0, symBinAddr: 0x100004A78, symSize: 0x10 }
+...

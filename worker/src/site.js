@@ -260,23 +260,26 @@ export function landingPage() {
     </section>
     <section class="section" id="pricing">
       <h2>Setup unlocks it.</h2>
-      <p class="one">Pay once. Red Face verifies. Maintenance keeps cards, QR, reviews and reports running.</p>
+      <p class="one">Pay once for up to ${PRICING.includedSeats} employees. Monthly maintenance is compulsory. Add people and the monthly fee rises at ${PRICING.perSeatZar} each.</p>
       <div class="price">
         <article class="featured">
           <span class="tag">Required</span>
           <p class="kicker">Business setup</p>
           <strong>${PRICING.setupZar}</strong>
-          <p class="dual">${PRICING.setupUsd} · one-time</p>
+          <p class="dual">${PRICING.setupUsd} · one-time · ${PRICING.includedSeats} employees</p>
           <ul class="spec">${packageIncludesHtml(escapeHtml)}</ul>
         </article>
         <article>
-          <p class="kicker">Monthly</p>
-          <strong>${PRICING.subUsd}</strong>
-          <p class="dual">${subscriptionProductLabel()}</p>
+          <span class="tag">Compulsory</span>
+          <p class="kicker">Monthly maintenance</p>
+          <strong>${PRICING.subZar}</strong>
+          <p class="dual">${PRICING.subUsd} / mo · ${PRICING.includedSeats} × ${PRICING.perSeatZar}</p>
           <ul class="spec">
-            <li>Same package while active</li>
-            <li>Red Face accounts complimentary</li>
+            <li>Compulsory while the workspace is live</li>
+            <li>Rises by ${PRICING.perSeatZar} for each employee above ${PRICING.includedSeats}</li>
+            <li>NFC access card, business card, and review card in the package</li>
             <li>Extra NFC cards at ${PRICING.cardZar}</li>
+            <li>Red Face accounts complimentary</li>
           </ul>
         </article>
       </div>
@@ -324,7 +327,7 @@ export function signupPage({ error = "", values = {} } = {}) {
     <main>
       <p class="kicker">Business onboarding</p>
       <h1>Register your business</h1>
-      <p class="lead">Owner or authorised representative only. After email verification you pay business setup (${setupProductLabel()}) on Paystack. That covers NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports once maintenance is active. Red Face internal accounts stay complimentary.</p>
+      <p class="lead">Owner or authorised representative only. After email verification you pay business setup (${setupProductLabel()}) for up to ${PRICING.includedSeats} employees, then compulsory monthly maintenance (${subscriptionProductLabel()}). Package includes an NFC access card, business card, and Google review card, plus QR clock-in and monthly time/salary reports. Add more employees and monthly rises at ${PRICING.perSeatZar} each. Red Face internal accounts stay complimentary.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
       <form id="signup-form" method="post" action="/signup" enctype="multipart/form-data">
         <section id="signup-edit">
@@ -352,7 +355,7 @@ export function signupPage({ error = "", values = {} } = {}) {
         <label>Proof of business address<input type="file" name="addressProof" accept="application/pdf,image/jpeg,image/png"></label>
         <label>Proof of authority, if you are not the owner<input type="file" name="authority" accept="application/pdf,image/jpeg,image/png"></label>
         <fieldset><legend>Commercial package</legend>
-          <label><input type="radio" name="plan" value="business" checked> Setup ${setupProductLabel()} + maintenance ${subscriptionProductLabel()}. Includes NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports. Paid on Paystack after email verification. Red Face accounts are complimentary.</label>
+          <label><input type="radio" name="plan" value="business" checked> Setup ${setupProductLabel()} (up to ${PRICING.includedSeats} employees) + compulsory monthly ${subscriptionProductLabel()}. Includes NFC access card, business card, Google review card, QR clock-in, and monthly reports. Extra seats add ${PRICING.perSeatZar} / mo each. Paid on Paystack after email verification. Red Face accounts are complimentary.</label>
         </fieldset>
         <label><input type="checkbox" name="terms" value="on" required> I am the owner or I have authority to register this business. I accept that employee face templates are used only for attendance, with notice, and that a tag or PIN is available.</label>
         <p><button class="btn" type="button" id="signup-review-btn">Review before sending</button></p>
@@ -438,7 +441,7 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
         <p class="kicker">Paystack checkout</p>
         <strong>${escapeHtml(pricing.setupZar)}</strong>
         <p class="lead">${escapeHtml(pricing.setupUsd)} USD · one-time business setup</p>
-        <p>Unlocks NFC access cards, business cards, Google review kit, QR clock-in, and the path to monthly employee time plus salary reports. Pay via Paystack, then Red Face verifies and opens live stations.</p>
+        <p>Covers up to ${PRICING.includedSeats} employees. Package includes NFC access card, business card, and Google review card, plus QR clock-in. Monthly maintenance is compulsory (${PRICING.subZar} for ${PRICING.includedSeats} seats = ${PRICING.perSeatZar} each). Pay via Paystack, then Red Face verifies and opens live stations.</p>
         <ul class="spec">${PACKAGE_INCLUDES.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
         <form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="setup"><button class="btn" type="submit">Pay ${escapeHtml(pricing.setupZar)} with Paystack</button></form>
       </section>`}

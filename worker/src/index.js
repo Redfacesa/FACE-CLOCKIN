@@ -101,7 +101,7 @@ import { applyIndustryTemplate } from "./industry-templates.js";
 import { sendAdminLink, sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
-import { isComplimentaryEmail, PRICING, setupProductLabel } from "./pricing.js";
+import { isComplimentaryEmail, monthlyZarCents, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 import {
   activatePaidPlan,
   authenticate,
@@ -1632,9 +1632,14 @@ async function paystackCheckout(env, user, form, origin) {
     throw httpError("Red Face workspaces stay complimentary. No Paystack charge is required.", 400, "complimentary");
   }
   const kind = String(form.get("kind") || "");
+  let seats = PRICING.includedSeats;
+  if (kind === "plan") {
+    const listed = await listEmployees(env.DB, user.company_id, 0);
+    seats = Math.max(PRICING.includedSeats, Number(listed.total) || 0);
+  }
   const products = {
     setup: PRICING.setupZarCents,
-    plan: PRICING.subZarCents,
+    plan: monthlyZarCents(seats),
     card: PRICING.cardZarCents,
     card_setup: PRICING.cardSetupZarCents,
   };
@@ -1646,9 +1651,9 @@ async function paystackCheckout(env, user, form, origin) {
     amount,
     currency: PRICING.currency,
     callback_url: `${origin}${callbackPath}`,
-    metadata: { kind, companyId: user.company_id },
+    metadata: { kind, companyId: user.company_id, seats: kind === "plan" ? seats : undefined },
   };
-  if (kind === "plan") body.plan = "PLN_f7r958mlhdudbhf";
+  // Charge by amount (R200 × billed seats). Create a matching Paystack plan later if subscriptions should recur automatically.
   const response = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
     headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`, "content-type": "application/json" },
@@ -1686,7 +1691,7 @@ async function confirmPaystackReturn(env, user, url) {
   }
   if (meta.kind === "plan") {
     await activatePaidPlan(env.DB, user.company_id);
-    return `Subscription active (${PRICING.subUsd} / mo · ${PRICING.subZar}).`;
+    return `Subscription active (${subscriptionProductLabel(meta.seats || PRICING.includedSeats)}). Monthly maintenance is compulsory.`;
   }
   return meta.kind === "card" ? "NFC card payment received." : "Card setup payment received.";
 }
