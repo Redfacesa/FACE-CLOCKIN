@@ -56,10 +56,13 @@ Full directory: [CLOKIT-PROSPECT-LIST.md](./CLOKIT-PROSPECT-LIST.md) · interact
 
 ## Campaign kit
 
-1. Branded HTML intros — [outreach/](./outreach/)
-2. One-pager — [CLOKIT-ONE-PAGER.md](./CLOKIT-ONE-PAGER.md)
-3. Live demo — https://tryclockin.co.za (registration → face pointers → clock → jobs → reports)
-4. Commercial proposal — company-specific after discovery call (use pricing above)
+1. Branded HTML intros — [outreach/intro-ready-to-deploy.html](./outreach/intro-ready-to-deploy.html) · [intro-early-partner.html](./outreach/intro-early-partner.html) · [popia-consent-request.html](./outreach/popia-consent-request.html)
+2. Filled First 10 drafts — [outreach/FIRST-10-DRAFTS.md](./outreach/FIRST-10-DRAFTS.md)
+3. One-pager — [CLOKIT-ONE-PAGER.md](./CLOKIT-ONE-PAGER.md)
+4. Demo talk-track (20 min) — [outreach/DEMO-TALK-TRACK.md](./outreach/DEMO-TALK-TRACK.md)
+5. Live demo — https://tryclockin.co.za (registration → face pointers → clock → jobs → reports)
+6. Commercial proposal template — [outreach/commercial-proposal.html](./outreach/commercial-proposal.html) · example [proposal-koreserv-ready.html](./outreach/proposal-koreserv-ready.html)
+7. Tracker — canvas First 10 status board (persists in IDE)
 
 ## Sequence
 

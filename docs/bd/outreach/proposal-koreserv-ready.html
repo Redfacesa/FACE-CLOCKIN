@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clok It — Proposal · Koreserv</title>
+  <style>
+    :root { color-scheme: light; --ink:#121214; --muted:#5c5650; --line:#e4dfd8; --red:#ff2a3a; --bg:#f7f4f0; --card:#fff; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:"Avenir Next","Segoe UI",Arial,sans-serif; line-height:1.45; }
+    .sheet { max-width:820px; margin:32px auto; background:var(--card); border:1px solid var(--line); padding:40px 44px 48px; }
+    .brand { display:flex; justify-content:space-between; align-items:flex-start; gap:24px; margin-bottom:28px; }
+    .brand h1 { margin:0; font-size:28px; letter-spacing:.02em; }
+    .brand h1 span { color:var(--red); }
+    .meta { text-align:right; font-size:13px; color:var(--muted); }
+    .meta strong { display:block; color:var(--ink); font-size:14px; margin-bottom:4px; }
+    h2 { margin:28px 0 10px; font-size:15px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+    p, li { font-size:15px; }
+    .lead { font-size:17px; max-width:54ch; }
+    table { width:100%; border-collapse:collapse; margin:8px 0 0; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:top; }
+    th { color:var(--muted); font-weight:600; font-size:12px; letter-spacing:.06em; text-transform:uppercase; }
+    .money { font-weight:700; white-space:nowrap; }
+    .tag { display:inline-block; padding:4px 10px; border:1px solid var(--line); border-radius:999px; font-size:12px; color:var(--muted); }
+    .foot { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+    .cta { margin-top:24px; padding:16px 18px; border:1px solid var(--line); background:#faf8f5; }
+    @media print { body { background:#fff; } .sheet { margin:0; border:0; max-width:none; } }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <header class="brand">
+      <div>
+        <h1>Clok <span>It</span></h1>
+        <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Identity-powered proof-of-action · Red Face (Pty) Ltd</p>
+      </div>
+      <div class="meta">
+        <strong>Commercial proposal</strong>
+        Prepared for: Koreserv<br>
+        Date: December 2026<br>
+        Reference: CI-CT-KORE-001<br>
+        <span class="tag" style="margin-top:8px;">Ready-to-deploy Workforce package</span>
+      </div>
+    </header>
+
+    <p class="lead">Clok It helps Koreserv prove the right person had permission and completed the right action — with auditable evidence across Workforce, Access and Verify for Western Cape site teams.</p>
+
+    <h2>Operational scope</h2>
+    <p>Initial workspace for facilities operations spanning cleaning, security, hygiene and related site services.</p>
+    <ul>
+      <li>Attendance and shift proof for site-based teams</li>
+      <li>Contractor / staff credentials (NFC, QR, PIN; face optional)</li>
+      <li>Monthly per-person time and salary-linked reporting</li>
+    </ul>
+
+    <h2>Modules</h2>
+    <table>
+      <thead><tr><th>Family</th><th>Included in this proposal</th></tr></thead>
+      <tbody>
+        <tr><td>Workforce</td><td>People, stations, clock in/out, shifts, attendance board, reports</td></tr>
+        <tr><td>Access</td><td>NFC access cards in package; QR/PIN credentials; site-ready stations</td></tr>
+        <tr><td>Verify</td><td>Job / assignment evidence path as you expand beyond core attendance</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Commercial terms</h2>
+    <table>
+      <thead><tr><th>Item</th><th>Detail</th><th>Amount</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Business setup</td>
+          <td>One-time · up to 10 employees · NFC access cards, business card, Google review card, QR clock-in, stations</td>
+          <td class="money">R15,000</td>
+        </tr>
+        <tr>
+          <td>Monthly maintenance</td>
+          <td>Compulsory while live · 10 × R200 · rises by R200 per additional employee</td>
+          <td class="money">R2,000 / mo</td>
+        </tr>
+        <tr>
+          <td>Extra NFC access card</td>
+          <td>Beyond package allocation</td>
+          <td class="money">R150</td>
+        </tr>
+        <tr>
+          <td>Support</td>
+          <td>Email support during South African business hours · station guidance · billing receipts</td>
+          <td class="money">Included</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Implementation</h2>
+    <ol>
+      <li>Business registration and email verification on tryclockin.co.za</li>
+      <li>Paystack payment for setup and monthly maintenance</li>
+      <li>Red Face unlock + station setup + NFC card issue</li>
+      <li>Enroll people (PIN / NFC / QR; face optional with consent)</li>
+      <li>Go-live: clock · assignment · evidence · report</li>
+    </ol>
+
+    <h2>Privacy</h2>
+    <p>Biometric templates (when used) are tenant-isolated special personal information under POPIA. Face is optional. NFC, QR and PIN remain available. Audit evidence is append-only; corrections are new events.</p>
+
+    <div class="cta">
+      <strong>Next step:</strong> Confirm seat count, pay setup on Paystack, schedule go-live.<br>
+      Contact: Red Face (Pty) Ltd · info@redface.co.za · https://tryclockin.co.za
+    </div>
+
+    <p class="foot">
+      Valid for 30 days unless superseded. Amounts in ZAR. Extra seats increase monthly maintenance by R200 each.
+    </p>
+  </article>
+</body>
+</html>
