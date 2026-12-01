@@ -10,11 +10,13 @@ import {
   kioskSnapshot,
   latestEvent,
   openChallenge,
+  recordAccessEnter,
   recordAttendance,
   resolveEmployee,
 } from "./db.js";
 import {
   accessPage,
+  assetsPage,
   attendancePage,
   billingPage,
   credentialCardPage,
@@ -33,7 +35,26 @@ import {
   stationPreview,
   stationsPage,
   verifyPage,
+  visitorsPage,
+  zonesPage,
 } from "./manage.js";
+import {
+  assetTrail,
+  checkoutAsset,
+  createAsset,
+  createSite,
+  createVisitor,
+  createZone,
+  grantZonePermission,
+  issueVisitorQr,
+  listAssets,
+  listSites,
+  listVisitors,
+  listZones,
+  recentZoneEnters,
+  returnAsset,
+  setStationZone,
+} from "./access.js";
 import {
   assignEmployee,
   assignmentHoursForMonth,
@@ -578,6 +599,182 @@ async function dashboard(request, env, url) {
     guard("attendance");
     return html(attendancePage({ user, board: await todayBoard() }));
   }
+  if (path === "/app/zones" || path.startsWith("/app/zones/")) {
+    guard("zones");
+    if (request.method === "POST") {
+      try {
+        const form = Object.fromEntries(await request.formData());
+        if (path === "/app/zones/site") {
+          await createSite(env.DB, user.company_id, form.name);
+        } else if (path === "/app/zones/station") {
+          await setStationZone(env.DB, user.company_id, String(form.stationId || ""), form.zoneId || null);
+        } else if (path === "/app/zones") {
+          await createZone(env.DB, user.company_id, { siteId: form.siteId, name: form.name, code: form.code });
+        }
+        return redirect("/app/zones");
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(zonesPage({
+          user,
+          sites: await listSites(env.DB, user.company_id),
+          zones: await listZones(env.DB, user.company_id),
+          stations: await listStations(env.DB, user.company_id),
+          accessLog: await recentZoneEnters(env.DB, user.company_id),
+          error: error.message,
+        }), error.status);
+      }
+    }
+    return html(zonesPage({
+      user,
+      sites: await listSites(env.DB, user.company_id),
+      zones: await listZones(env.DB, user.company_id),
+      stations: await listStations(env.DB, user.company_id),
+      accessLog: await recentZoneEnters(env.DB, user.company_id),
+    }));
+  }
+  if (path === "/app/visitors" || path.startsWith("/app/visitors/")) {
+    guard("visitors");
+    if (request.method === "POST") {
+      try {
+        const form = Object.fromEntries(await request.formData());
+        if (path === "/app/visitors") {
+          const id = await createVisitor(env.DB, user.company_id, {
+            firstName: form.firstName,
+            lastName: form.lastName,
+            hostNote: form.hostNote,
+            actorUserId: user.id,
+          });
+          return redirect(`/app/visitors?created=${encodeURIComponent(id)}`);
+        }
+        if (path === "/app/visitors/permission") {
+          const toIso = (value) => {
+            const text = String(value || "").trim();
+            if (!text) return null;
+            return new Date(text).toISOString();
+          };
+          await grantZonePermission(env.DB, {
+            companyId: user.company_id,
+            subjectId: String(form.subjectId || ""),
+            zoneId: String(form.zoneId || ""),
+            windowStart: toIso(form.windowStart),
+            windowEnd: toIso(form.windowEnd),
+            actorUserId: user.id,
+          });
+          return redirect("/app/visitors?granted=1");
+        }
+        if (path === "/app/visitors/qr") {
+          const expiresLocal = String(form.expiresAt || "").trim();
+          if (!expiresLocal) throw httpError("Set an expiry.", 400, "expires_required");
+          const issued = await issueVisitorQr(env.DB, user.company_id, String(form.subjectId || ""), {
+            expiresAt: new Date(expiresLocal).toISOString(),
+            label: form.label,
+            actorUserId: user.id,
+          });
+          const link = `${url.origin}/t/${issued.token}`;
+          return html(visitorsPage({
+            user,
+            visitors: await listVisitors(env.DB, user.company_id),
+            zones: await listZones(env.DB, user.company_id),
+            issued: { ...issued, png: await qrPng(link) },
+            notice: "Visitor QR issued. Scan it at a station linked to their permitted zone.",
+          }));
+        }
+        return redirect("/app/visitors");
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(visitorsPage({
+          user,
+          visitors: await listVisitors(env.DB, user.company_id),
+          zones: await listZones(env.DB, user.company_id),
+          error: error.message,
+        }), error.status);
+      }
+    }
+    const notice = url.searchParams.get("granted") === "1"
+      ? "Zone permission granted."
+      : url.searchParams.get("created")
+        ? "Visitor registered."
+        : "";
+    return html(visitorsPage({
+      user,
+      visitors: await listVisitors(env.DB, user.company_id),
+      zones: await listZones(env.DB, user.company_id),
+      notice,
+    }));
+  }
+  if (path === "/app/assets" || path.startsWith("/app/assets/")) {
+    guard("assets");
+    const listed = await listEmployees(env.DB, user.company_id, 0);
+    const people = listed.employees ?? [];
+    if (path === "/app/assets" && request.method === "POST") {
+      try {
+        const form = Object.fromEntries(await request.formData());
+        await createAsset(env.DB, user.company_id, { name: form.name, tag: form.tag, actorUserId: user.id });
+        return redirect("/app/assets");
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(assetsPage({ user, assets: await listAssets(env.DB, user.company_id), employees: people, error: error.message }), error.status);
+      }
+    }
+    const assetMatch = path.match(/^\/app\/assets\/([^/]+)(?:\/(checkout|return))?$/);
+    if (assetMatch) {
+      const assetId = assetMatch[1];
+      const action = assetMatch[2] || "";
+      if (request.method === "POST" && action === "checkout") {
+        try {
+          const form = Object.fromEntries(await request.formData());
+          await checkoutAsset(env.DB, {
+            companyId: user.company_id,
+            assetId,
+            subjectId: String(form.subjectId || ""),
+            actorUserId: user.id,
+          });
+          return redirect(`/app/assets/${assetId}`);
+        } catch (error) {
+          if (!error.status) throw error;
+          const assets = await listAssets(env.DB, user.company_id);
+          const selected = assets.find((row) => row.id === assetId) || null;
+          return html(assetsPage({
+            user,
+            assets,
+            employees: people,
+            selected,
+            trail: selected ? await assetTrail(env.DB, user.company_id, assetId) : [],
+            error: error.message,
+          }), error.status);
+        }
+      }
+      if (request.method === "POST" && action === "return") {
+        try {
+          await returnAsset(env.DB, { companyId: user.company_id, assetId, actorUserId: user.id });
+          return redirect(`/app/assets/${assetId}`);
+        } catch (error) {
+          if (!error.status) throw error;
+          const assets = await listAssets(env.DB, user.company_id);
+          const selected = assets.find((row) => row.id === assetId) || null;
+          return html(assetsPage({
+            user,
+            assets,
+            employees: people,
+            selected,
+            trail: selected ? await assetTrail(env.DB, user.company_id, assetId) : [],
+            error: error.message,
+          }), error.status);
+        }
+      }
+      const assets = await listAssets(env.DB, user.company_id);
+      const selected = assets.find((row) => row.id === assetId) || null;
+      if (!selected) throw httpError("That asset was not found.", 404, "asset_missing");
+      return html(assetsPage({
+        user,
+        assets,
+        employees: people,
+        selected,
+        trail: await assetTrail(env.DB, user.company_id, assetId),
+      }));
+    }
+    return html(assetsPage({ user, assets: await listAssets(env.DB, user.company_id), employees: people }));
+  }
   if (path === "/app/jobs" || path.startsWith("/app/jobs/")) {
     guard("jobs");
     const listed = await listEmployees(env.DB, user.company_id, 0);
@@ -810,15 +1007,19 @@ async function qrStatus(token, env) {
 async function identify(request, env) {
   const body = await request.json();
   const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
-  const latest = await latestEvent(env.DB, resolved.employee.id, resolved.station.company_id);
+  const kind = resolved.employee.kind || "employee";
+  const visitorAccess = kind === "visitor" && Boolean(resolved.station.zone_id);
+  const latest = visitorAccess ? null : await latestEvent(env.DB, resolved.employee.id, resolved.station.company_id);
   const local = latest ? zonedNow(new Date(latest.occurred_at), resolved.station.timezone) : null;
   const hasFace = body.method === "face" ? true : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
   const response = {
     employee: publicEmployee(resolved.employee, { hasFace }),
-    suggestedAction: latest?.event_type === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN",
+    suggestedAction: visitorAccess ? "ZONE_ENTER" : latest?.event_type === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN",
     sinceLabel: local ? local.timeLabel : null,
+    accessMode: visitorAccess ? "zone_enter" : "attendance",
   };
   if (body.method === "face") {
+    if (kind === "visitor") throw httpError("Visitors use QR or NFC at access stations, not face.", 403, "visitor_face_blocked");
     response.faceTicket = await issueFaceTicket(env.SESSION_SECRET, {
       employeeId: resolved.employee.id,
       stationId: resolved.station.id,
@@ -834,6 +1035,32 @@ async function identify(request, env) {
 async function clock(request, env) {
   const body = await request.json();
   const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
+  const kind = resolved.employee.kind || "employee";
+  const visitorAccess = kind === "visitor" && Boolean(resolved.station.zone_id);
+  if (visitorAccess || body.action === "ZONE_ENTER") {
+    if (kind !== "visitor") throw httpError("Zone entry is for visitors.", 400, "not_visitor");
+    const recorded = await recordAccessEnter(env.DB, {
+      employee: resolved.employee,
+      station: resolved.station,
+      method: body.method,
+    });
+    const now = zonedNow(new Date(), resolved.station.timezone);
+    return {
+      employee: publicEmployee(resolved.employee, { hasFace: false }),
+      businessName: resolved.station.company_name,
+      eventType: "ZONE_ENTER",
+      method: body.method,
+      methodLabel: METHODS[body.method] ?? body.method,
+      timeLabel: now.timeLabel,
+      dateLabel: now.dateLabel,
+      workDate: now.workDate,
+      accessMode: "zone_enter",
+      actionId: recorded.id,
+    };
+  }
+  if (kind === "visitor") {
+    throw httpError("Link this station to a zone before visitor QR access will work.", 403, "zone_missing");
+  }
   if (body.method === "qr") {
     if (!body.pin) throw httpError("Enter the employee PIN. A QR pass does not record attendance by itself.", 401, "pin_required");
     const pinCheck = await resolveEmployee(env.DB, {

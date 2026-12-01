@@ -13,6 +13,9 @@ const NAV = [
   ["Face Registration", "/app/face", "face"],
   ["Attendance", "/app/attendance", "attendance"],
   ["Jobs", "/app/jobs", "jobs"],
+  ["Sites & Zones", "/app/zones", "zones"],
+  ["Visitors", "/app/visitors", "visitors"],
+  ["Assets", "/app/assets", "assets"],
   ["Shifts & Schedules", "/app/shifts", "shifts"],
   ["Leave Management", "/app/leave", "leave"],
   ["Reports", "/app/reports", "reports"],
@@ -261,10 +264,114 @@ export function employeePage({ user, employee, credentials = [], history = [], f
 
 export function accessPage({ user, credentials, error = "" }) {
   return app(user, "NFC & QR Access", `
-    <header class="head"><div><h1>NFC & QR access</h1><p class="muted">Cards and codes are opaque credentials. Deactivate a lost card here.</p></div></header>
+    <header class="head"><div><h1>NFC & QR access</h1><p class="muted">Cards and codes are opaque credentials. Visitor passes can expire. Deactivate a lost card here.</p></div></header>
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-    <table class="card"><thead><tr><th>Employee</th><th>Number</th><th>Method</th><th>Issued</th><th></th></tr></thead>
-    <tbody>${credentials.map((item) => `<tr><td>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</td><td>${escapeHtml(item.employee_number)}</td><td>${escapeHtml(item.method)}</td><td>${escapeHtml(item.issued_at.slice(0, 10))}</td><td><form method="post" action="/app/credentials/${item.id}/revoke"><button class="button quiet" type="submit">Deactivate</button></form></td></tr>`).join("") || `<tr><td colspan="5">No active cards or QR codes.</td></tr>`}</tbody></table>`);
+    <table class="card"><thead><tr><th>Person</th><th>Number</th><th>Kind</th><th>Method</th><th>Expires</th><th>Issued</th><th></th></tr></thead>
+    <tbody>${credentials.map((item) => `<tr><td>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</td><td>${escapeHtml(item.employee_number)}</td><td>${escapeHtml(item.kind || "employee")}</td><td>${escapeHtml(item.label || item.method)}</td><td>${item.expires_at ? escapeHtml(item.expires_at.slice(0, 16).replace("T", " ")) : "—"}</td><td>${escapeHtml(item.issued_at.slice(0, 10))}</td><td><form method="post" action="/app/credentials/${item.id}/revoke"><button class="button quiet" type="submit">Deactivate</button></form></td></tr>`).join("") || `<tr><td colspan="7">No active cards or QR codes.</td></tr>`}</tbody></table>`);
+}
+
+export function zonesPage({ user, sites = [], zones = [], stations = [], accessLog = [], notice = "", error = "" }) {
+  const siteOptions = sites.map((site) => `<option value="${escapeHtml(site.id)}">${escapeHtml(site.name)}</option>`).join("");
+  const zoneOptions = zones.map((zone) => `<option value="${escapeHtml(zone.id)}">${escapeHtml(zone.site_name)} · ${escapeHtml(zone.name)}</option>`).join("");
+  return app(user, "Sites & Zones", `
+    <header class="head"><div><p class="eyebrow">Clok It Access</p><h1>Sites & zones</h1><p class="muted">Permissions are who + where + when + what. Link a station to a zone for visitor entry. Workforce clocking still works when a station has no zone.</p></div></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
+    <section class="split">
+      <div class="card"><h2>Add site</h2><form method="post" action="/app/zones/site"><label>Name<input name="name" required placeholder="Warehouse"></label><button class="button" type="submit">Create site</button></form></div>
+      <div class="card"><h2>Add zone</h2><form method="post" action="/app/zones"><label>Site<select name="siteId">${siteOptions}</select></label><label>Name<input name="name" required placeholder="Front gate"></label><label>Code<input name="code" placeholder="GATE-1"></label><button class="button" type="submit">Create zone</button></form></div>
+    </section>
+    <section class="card"><h2>Zones</h2>
+      <table><thead><tr><th>Site</th><th>Zone</th><th>Code</th><th>Status</th></tr></thead>
+      <tbody>${zones.map((zone) => `<tr><td>${escapeHtml(zone.site_name)}</td><td>${escapeHtml(zone.name)}</td><td>${escapeHtml(zone.code || "")}</td><td>${escapeHtml(zone.status)}</td></tr>`).join("") || "<tr><td colspan='4'>No zones yet.</td></tr>"}</tbody></table>
+    </section>
+    <section class="card"><h2>Station → zone</h2>
+      <table><thead><tr><th>Station</th><th>Current zone</th><th>Attach</th></tr></thead>
+      <tbody>${stations.map((station) => {
+        const options = zones.map((zone) => `<option value="${escapeHtml(zone.id)}" ${station.zone_id === zone.id ? "selected" : ""}>${escapeHtml(zone.site_name)} · ${escapeHtml(zone.name)}</option>`).join("");
+        return `<tr>
+        <td>${escapeHtml(station.name)}</td>
+        <td>${escapeHtml(station.zone_name || "Workforce only")}</td>
+        <td><form method="post" action="/app/zones/station" class="row"><input type="hidden" name="stationId" value="${escapeHtml(station.id)}"><select name="zoneId"><option value="">Workforce only</option>${options}</select><button class="button quiet" type="submit">Save</button></form></td>
+      </tr>`;
+      }).join("") || "<tr><td colspan='3'>No stations.</td></tr>"}</tbody></table>
+    </section>
+    <section class="card"><h2>Recent zone entries</h2>
+      <table><thead><tr><th>When</th><th>Visitor</th><th>Zone</th><th>Station</th><th>Method</th></tr></thead>
+      <tbody>${accessLog.map((row) => `<tr><td>${escapeHtml(row.occurred_at)}</td><td>${escapeHtml(`${row.first_name} ${row.last_name}`)}</td><td>${escapeHtml(row.zone_name || "")}</td><td>${escapeHtml(row.station_name || "")}</td><td>${escapeHtml(row.method || "")}</td></tr>`).join("") || "<tr><td colspan='5'>No zone entries yet.</td></tr>"}</tbody></table>
+    </section>`);
+}
+
+export function visitorsPage({ user, visitors = [], zones = [], issued = null, notice = "", error = "" }) {
+  const zoneOptions = zones.map((zone) => `<option value="${escapeHtml(zone.id)}">${escapeHtml(zone.site_name)} · ${escapeHtml(zone.name)}</option>`).join("");
+  const visitorOptions = visitors.map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)} (${escapeHtml(row.employee_number)})</option>`).join("");
+  const pass = issued
+    ? `<section class="card"><h2>Visitor QR issued</h2><p class="muted">Show once. Expires ${escapeHtml(String(issued.expiresAt).slice(0, 16).replace("T", " "))}.</p><div class="pass"><p class="live">VISITOR</p><p class="mono">${escapeHtml(issued.token.slice(0, 8))}…</p><div class="qr"><img alt="Visitor QR" width="220" height="220" src="${issued.png}"></div></div></section>`
+    : "";
+  return app(user, "Visitors", `
+    <header class="head"><div><p class="eyebrow">Clok It Access</p><h1>Visitors</h1><p class="muted">Temporary QR passes. Face is not used for visitors. Grant a zone window, then scan at a zoned station.</p></div></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
+    ${pass}
+    <section class="split">
+      <div class="card"><h2>Register visitor</h2>
+        <form method="post" action="/app/visitors">
+          <label>First name<input name="firstName" required></label>
+          <label>Last name<input name="lastName"></label>
+          <label>Host note<input name="hostNote" placeholder="Meeting with ops"></label>
+          <button class="button" type="submit">Add visitor</button>
+        </form>
+      </div>
+      <div class="card"><h2>Grant zone access</h2>
+        <form method="post" action="/app/visitors/permission">
+          <label>Visitor<select name="subjectId" required>${visitorOptions}</select></label>
+          <label>Zone<select name="zoneId" required>${zoneOptions}</select></label>
+          <label>Valid from<input type="datetime-local" name="windowStart"></label>
+          <label>Valid until<input type="datetime-local" name="windowEnd"></label>
+          <button class="button quiet" type="submit">Grant zone_enter</button>
+        </form>
+      </div>
+    </section>
+    <section class="card"><h2>Issue visitor QR</h2>
+      <form method="post" action="/app/visitors/qr">
+        <label>Visitor<select name="subjectId" required>${visitorOptions}</select></label>
+        <label>Expires<input type="datetime-local" name="expiresAt" required></label>
+        <label>Label<input name="label" value="Visitor pass"></label>
+        <button class="button" type="submit">Issue QR</button>
+      </form>
+    </section>
+    <table class="card"><thead><tr><th>Visitor</th><th>Number</th><th>Note</th><th>Credentials</th></tr></thead>
+    <tbody>${visitors.map((row) => `<tr><td>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</td><td>${escapeHtml(row.employee_number)}</td><td>${escapeHtml(row.role_title || "")}</td><td>${row.active_credentials}</td></tr>`).join("") || "<tr><td colspan='4'>No visitors yet.</td></tr>"}</tbody></table>`);
+}
+
+export function assetsPage({ user, assets = [], employees = [], trail = [], selected = null, notice = "", error = "" }) {
+  const people = employees.map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
+  return app(user, "Assets", `
+    <header class="head"><div><p class="eyebrow">Clok It Verify</p><h1>Assets</h1><p class="muted">Custody uses Assignment → handover Action → Approval → Outcome. Not a legal e-sign product.</p></div></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
+    ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
+    <section class="card"><h2>Register asset</h2>
+      <form method="post" action="/app/assets"><label>Name<input name="name" required placeholder="Radio handset"></label><label>Tag<input name="tag" placeholder="RFID-12"></label><button class="button" type="submit">Add asset</button></form>
+    </section>
+    <table class="card"><thead><tr><th>Asset</th><th>Tag</th><th>Status</th><th>Holder</th><th></th></tr></thead>
+    <tbody>${assets.map((asset) => {
+      const holder = asset.holder_first_name ? `${asset.holder_first_name} ${asset.holder_last_name}` : "—";
+      return `<tr>
+        <td><a href="/app/assets/${escapeHtml(asset.id)}">${escapeHtml(asset.name)}</a></td>
+        <td>${escapeHtml(asset.tag || "")}</td>
+        <td>${escapeHtml(asset.status)}</td>
+        <td>${escapeHtml(holder)}</td>
+        <td>${asset.status === "in_store"
+          ? `<form method="post" action="/app/assets/${escapeHtml(asset.id)}/checkout" class="row"><select name="subjectId" required>${people}</select><button class="button quiet" type="submit">Check out</button></form>`
+          : asset.status === "in_custody"
+            ? `<form method="post" action="/app/assets/${escapeHtml(asset.id)}/return"><button class="button quiet" type="submit">Return</button></form>`
+            : ""}</td>
+      </tr>`;
+    }).join("") || "<tr><td colspan='5'>No assets yet.</td></tr>"}</tbody></table>
+    ${selected ? `<section class="card"><h2>Custody trail · ${escapeHtml(selected.name)}</h2>
+      <table><thead><tr><th>When</th><th>Person</th><th>Method</th><th>Detail</th></tr></thead>
+      <tbody>${trail.map((row) => `<tr><td>${escapeHtml(row.occurred_at)}</td><td>${escapeHtml([row.first_name, row.last_name].filter(Boolean).join(" "))}</td><td>${escapeHtml(row.method || "")}</td><td class="mono">${escapeHtml(row.permission_snapshot_json || "")}</td></tr>`).join("") || "<tr><td colspan='4'>No handovers yet.</td></tr>"}</tbody></table>
+    </section>` : ""}`);
 }
 
 export function facePage({ user, people }) {

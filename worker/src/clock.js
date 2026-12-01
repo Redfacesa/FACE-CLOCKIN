@@ -91,6 +91,7 @@ export function publicEmployee(row, { hasFace = null } = {}) {
     firstName: row.first_name,
     lastName: row.last_name,
     roleTitle: row.role_title,
+    kind: row.kind || "employee",
     initials: initials(row.first_name, row.last_name),
     methods: {
       pin: Boolean(row.pin_hash),

@@ -2,12 +2,13 @@ import { classifyFace, suggestedAction } from "./clock.js";
 import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
 import { queryFaceCandidates } from "./face-index.js";
 import { clockDualWriteStatements, soleOpenJobId } from "./ops.js";
+import { evaluatePermission, recordZoneEnter } from "./access.js";
 
 export async function kioskSnapshot(db, code) {
   const station = await db
     .prepare(
       `SELECT stations.id, stations.name AS station_name, stations.status, stations.public_code,
-              stations.location, stations.methods,
+              stations.location, stations.methods, stations.zone_id,
               companies.id AS company_id, companies.name AS company_name, companies.timezone
        FROM stations
        JOIN companies ON companies.id = stations.company_id
@@ -27,6 +28,7 @@ export async function kioskSnapshot(db, code) {
       companyId: station.company_id,
       businessName: station.company_name,
       timezone: station.timezone,
+      zoneId: station.zone_id || null,
     },
   };
 }
@@ -60,7 +62,7 @@ function stationAllows(station, method) {
 export async function resolveEmployee(db, { method, stationId, employeeId, employeeNumber, pin, cardUid, token, descriptor, faceTicket }, sessionSecret = "", faceIndex = null) {
   const station = await db
     .prepare(
-      `SELECT stations.id, stations.company_id, stations.methods, companies.timezone, companies.name AS company_name
+      `SELECT stations.id, stations.company_id, stations.methods, stations.zone_id, companies.timezone, companies.name AS company_name
        FROM stations
        JOIN companies ON companies.id = stations.company_id
        WHERE stations.id = ? AND stations.status = 'online' AND companies.status = 'active'`,
@@ -78,7 +80,10 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
       ? await db.prepare("SELECT * FROM employees WHERE company_id = ? AND upper(employee_number) = ? AND status = 'active'").bind(station.company_id, number).first()
       : await activeEmployee(db, employeeId, station.company_id);
     if (!employee) throw httpError("That employee number is not registered.", 404, "employee_missing");
-    const pins = await db.prepare("SELECT secret_hash FROM credentials WHERE company_id = ? AND employee_id = ? AND method = 'pin' AND status = 'active'").bind(station.company_id, employee.id).all();
+    if ((employee.kind || "employee") === "visitor") {
+      throw httpError("Visitors use a QR pass at an access station, not a PIN punch.", 403, "visitor_pin_blocked");
+    }
+    const pins = await db.prepare("SELECT secret_hash FROM credentials WHERE company_id = ? AND employee_id = ? AND method = 'pin' AND status = 'active' AND (expires_at IS NULL OR expires_at >= ?)").bind(station.company_id, employee.id, new Date().toISOString()).all();
     let matched = false;
     for (const credential of pins.results ?? []) {
       if (await verifySecret(pin ?? "", credential.secret_hash)) matched = true;
@@ -91,14 +96,16 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
 
   if (method === "nfc" || method === "qr") {
     const secret = presentedToken(token || cardUid);
+    const nowIso = new Date().toISOString();
     const credential = await db
       .prepare(
-        `SELECT employees.*
+        `SELECT employees.*, credentials.expires_at AS credential_expires_at, credentials.label AS credential_label
          FROM credentials
          JOIN employees ON employees.id = credentials.employee_id AND employees.company_id = credentials.company_id
-         WHERE credentials.company_id = ? AND credentials.method = ? AND credentials.lookup = ? AND credentials.status = 'active' AND employees.status = 'active'`,
+         WHERE credentials.company_id = ? AND credentials.method = ? AND credentials.lookup = ? AND credentials.status = 'active' AND employees.status = 'active'
+           AND (credentials.expires_at IS NULL OR credentials.expires_at >= ?)`,
       )
-      .bind(station.company_id, method, await lookupKey(secret))
+      .bind(station.company_id, method, await lookupKey(secret), nowIso)
       .first();
     if (credential) return { employee: credential, station };
     if (method === "nfc") {
@@ -277,6 +284,38 @@ export async function recordAttendance(db, { employee, station, method, action, 
   }
   await db.batch(statements);
   return { id, event_type: action, method, occurred_at: now.iso, work_date: now.workDate, assignment_id: assignmentId };
+}
+
+/** Visitor access at a zoned station: permission check + zone_enter Action (no attendance punch). */
+export async function recordAccessEnter(db, { employee, station, method }) {
+  const kind = employee.kind || "employee";
+  if (kind !== "visitor") {
+    throw httpError("Only visitors use zone entry on this path.", 400, "not_visitor");
+  }
+  if (!station.zone_id) {
+    throw httpError("This station is not linked to an access zone.", 403, "zone_missing");
+  }
+  const at = new Date().toISOString();
+  const permission = await evaluatePermission(db, {
+    companyId: station.company_id,
+    subjectId: employee.id,
+    zoneId: station.zone_id,
+    actionKind: "zone_enter",
+    at,
+  });
+  if (!permission.allow) {
+    throw httpError("This visitor is not permitted in that zone right now.", 403, "permission_denied");
+  }
+  const recorded = await recordZoneEnter(db, {
+    companyId: station.company_id,
+    subjectId: employee.id,
+    stationId: station.id,
+    zoneId: station.zone_id,
+    method,
+    permissionSnapshot: permission.snapshot,
+    occurredAt: at,
+  });
+  return { ...recorded, zone_id: station.zone_id, permission };
 }
 
 export function httpError(message, status, code) {

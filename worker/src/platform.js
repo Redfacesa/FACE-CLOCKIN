@@ -145,11 +145,11 @@ export async function listEmployees(db, companyId, page) {
               departments.name AS department_name
        FROM employees
        LEFT JOIN departments ON departments.id = employees.department_id AND departments.company_id = employees.company_id
-       WHERE employees.company_id = ?
+       WHERE employees.company_id = ? AND COALESCE(employees.kind, 'employee') = 'employee'
        ORDER BY employees.first_name, employees.last_name
        LIMIT ? OFFSET ?`,
     ).bind(companyId, PAGE_SIZE, offset),
-    db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ?").bind(companyId),
+    db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ? AND COALESCE(kind, 'employee') = 'employee'").bind(companyId),
   ]);
   return { employees: rows.results ?? [], total: total.results?.[0]?.total ?? 0, pageSize: PAGE_SIZE };
 }
@@ -171,7 +171,7 @@ export async function createEmployee(db, companyId, input) {
   const typedNumber = String(input.employeeNumber ?? "").trim();
   const employeeNumber = (typedNumber || await nextEmployeeNumber(db, companyId)).toUpperCase();
   const subscription = await subscriptionFor(db, companyId);
-  const total = await db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ? AND status = 'active'").bind(companyId).first();
+  const total = await db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ? AND status = 'active' AND COALESCE(kind, 'employee') = 'employee'").bind(companyId).first();
   const limit = subscription?.employee_limit ?? PLANS.business.limit;
   if ((total?.total ?? 0) >= limit) {
     throw httpError("This workspace has reached its employee limit. Everyone already added can still be opened.", 402, "plan_limit");
@@ -186,8 +186,8 @@ export async function createEmployee(db, companyId, input) {
   if (pin && !/^[0-9]{4,6}$/.test(pin)) throw httpError("A PIN is 4 to 6 numbers, with no letters.", 400, "pin_invalid");
   await db.prepare(
     `INSERT INTO employees
-     (id, business_id, company_id, department_id, role_id, employee_number, first_name, last_name, role_title, phone, email, status, pin_hash, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+     (id, business_id, company_id, department_id, role_id, employee_number, first_name, last_name, role_title, phone, email, status, kind, pin_hash, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'employee', ?, ?)`,
   ).bind(id, companyId, companyId, departmentId, roleId, employeeNumber, firstName, lastName, roleTitle, blank(input.phone), blank(input.email), pin ? await hashSecret(pin, id) : null, now).run();
   if (pin) await issuePin(db, companyId, id, pin);
   return id;
@@ -195,7 +195,14 @@ export async function createEmployee(db, companyId, input) {
 
 export async function listStations(db, companyId) {
   const rows = await db
-    .prepare("SELECT id, name, status, public_code, location, methods FROM stations WHERE company_id = ? ORDER BY name")
+    .prepare(
+      `SELECT stations.id, stations.name, stations.status, stations.public_code, stations.location, stations.methods, stations.zone_id,
+              zones.name AS zone_name
+       FROM stations
+       LEFT JOIN zones ON zones.id = stations.zone_id AND zones.company_id = stations.company_id
+       WHERE stations.company_id = ?
+       ORDER BY stations.name`,
+    )
     .bind(companyId)
     .all();
   return rows.results ?? [];
@@ -417,7 +424,7 @@ export async function stationDirectory(db, code) {
   ).bind(code).first();
   if (!station) return null;
   const rows = await db.prepare(
-    "SELECT id, first_name, last_name, employee_number FROM employees WHERE company_id = ? AND status = 'active' ORDER BY first_name, last_name",
+    "SELECT id, first_name, last_name, employee_number FROM employees WHERE company_id = ? AND status = 'active' AND COALESCE(kind, 'employee') = 'employee' ORDER BY first_name, last_name",
   ).bind(station.company_id).all();
   return {
     stationId: station.id,
@@ -499,7 +506,7 @@ export async function monthlyReport(db, companyId, month, timeZone) {
   const dates = monthDates(month);
   if (!dates.length) throw httpError("Choose a month.", 400, "month_invalid");
   const [people, events, leave, pays] = await db.batch([
-    db.prepare("SELECT id, first_name, last_name, employee_number FROM employees WHERE company_id = ? AND status = 'active' ORDER BY first_name").bind(companyId),
+    db.prepare("SELECT id, first_name, last_name, employee_number FROM employees WHERE company_id = ? AND status = 'active' AND COALESCE(kind, 'employee') = 'employee' ORDER BY first_name").bind(companyId),
     db.prepare("SELECT employee_id, event_type, occurred_at, work_date FROM attendance_events WHERE company_id = ? AND work_date >= ? AND work_date <= ?").bind(companyId, dates[0], dates.at(-1)),
     db.prepare("SELECT employee_id, starts_on, ends_on FROM leave_requests WHERE company_id = ? AND status = 'approved' AND ends_on >= ? AND starts_on <= ?").bind(companyId, dates[0], dates.at(-1)),
     db.prepare("SELECT employee_id, pay_type, amount_cents FROM employee_pay WHERE company_id = ?").bind(companyId),
@@ -629,8 +636,14 @@ export async function revokeCredential(db, companyId, credentialId) {
 
 export async function listCredentials(db, companyId, employeeId = null) {
   const query = employeeId
-    ? "SELECT id, employee_id, method, status, issued_at, confirmed_at, revoked_at FROM credentials WHERE company_id = ? AND employee_id = ? ORDER BY issued_at DESC"
-    : "SELECT credentials.id, credentials.employee_id, credentials.method, credentials.status, credentials.issued_at, credentials.confirmed_at, employees.first_name, employees.last_name, employees.employee_number FROM credentials JOIN employees ON employees.id = credentials.employee_id AND employees.company_id = credentials.company_id WHERE credentials.company_id = ? AND credentials.status = 'active' ORDER BY credentials.issued_at DESC";
+    ? "SELECT id, employee_id, method, status, issued_at, confirmed_at, revoked_at, expires_at, label FROM credentials WHERE company_id = ? AND employee_id = ? ORDER BY issued_at DESC"
+    : `SELECT credentials.id, credentials.employee_id, credentials.method, credentials.status, credentials.issued_at, credentials.confirmed_at,
+              credentials.expires_at, credentials.label,
+              employees.first_name, employees.last_name, employees.employee_number, employees.kind
+       FROM credentials
+       JOIN employees ON employees.id = credentials.employee_id AND employees.company_id = credentials.company_id
+       WHERE credentials.company_id = ? AND credentials.status = 'active'
+       ORDER BY credentials.issued_at DESC`;
   const statement = db.prepare(query);
   const rows = employeeId ? await statement.bind(companyId, employeeId).all() : await statement.bind(companyId).all();
   return rows.results ?? [];
@@ -653,7 +666,7 @@ export async function consentRows(db, companyId) {
             consents.consented_at, consents.withdrawn_at
      FROM employees
      LEFT JOIN consents ON consents.employee_id = employees.id AND consents.company_id = employees.company_id AND consents.withdrawn_at IS NULL
-     WHERE employees.company_id = ? AND employees.status = 'active'
+     WHERE employees.company_id = ? AND employees.status = 'active' AND COALESCE(employees.kind, 'employee') = 'employee'
      ORDER BY employees.first_name`,
   ).bind(companyId).all();
   return rows.results ?? [];
@@ -661,7 +674,7 @@ export async function consentRows(db, companyId) {
 
 export async function board(db, companyId, workDate, timeZone, defaultStart = "08:00") {
   const [people, events, leave] = await db.batch([
-    db.prepare("SELECT id, first_name, last_name, employee_number, role_title FROM employees WHERE company_id = ? AND status = 'active' ORDER BY first_name").bind(companyId),
+    db.prepare("SELECT id, first_name, last_name, employee_number, role_title FROM employees WHERE company_id = ? AND status = 'active' AND COALESCE(kind, 'employee') = 'employee' ORDER BY first_name").bind(companyId),
     db.prepare("SELECT employee_id, event_type, occurred_at, method FROM attendance_events WHERE company_id = ? AND work_date = ? ORDER BY occurred_at").bind(companyId, workDate),
     db.prepare("SELECT employee_id FROM leave_requests WHERE company_id = ? AND status = 'approved' AND starts_on <= ? AND ends_on >= ?").bind(companyId, workDate, workDate),
   ]);

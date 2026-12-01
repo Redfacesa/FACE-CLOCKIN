@@ -312,6 +312,7 @@ Technician completes a customer installation:
 | 2026-12-01 | Phase 2 started: Vectorize index `clokit-faces`, pose column, center-first D1 fallback, tenant-filtered candidate query |
 | 2026-12-01 | Phase 3 completed: payment receipt mail, admin branding, branded reports email |
 | 2026-12-01 | Phase 4 authorised and started: connected Assignment / Action / Evidence / Approval / Outcome with clock dual-write and Jobs desk |
+| 2026-12-01 | Phase 5 authorised and started: sites/zones, visitor QR access, permission engine, asset custody |
 
 ---
 
