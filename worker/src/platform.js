@@ -20,6 +20,7 @@ export async function currentUser(db, session) {
       `SELECT company_users.id, company_users.company_id, company_users.full_name, company_users.role, company_users.email,
               companies.name AS company_name, companies.timezone, companies.default_start, companies.address, companies.contact_phone,
               companies.contact_email, companies.status AS company_status, companies.review_note, companies.business_type,
+              companies.industry, companies.industry_template, companies.industry_template_applied_at,
               companies.paid_at, companies.payment_reference
        FROM company_users
        JOIN companies ON companies.id = company_users.company_id

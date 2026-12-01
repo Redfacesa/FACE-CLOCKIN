@@ -1,6 +1,6 @@
 import { summariseDay } from "./payroll.js";
 
-const OPEN_JOB_STATUSES = new Set(["open", "in_progress"]);
+const OPEN_JOB_STATUSES = new Set(["draft", "open", "in_progress"]);
 
 function httpError(message, status, code) {
   const error = new Error(message);
@@ -32,9 +32,10 @@ export async function listAssignments(db, companyId, { status } = {}) {
        ORDER BY CASE assignments.status
          WHEN 'in_progress' THEN 0
          WHEN 'open' THEN 1
-         WHEN 'awaiting_approval' THEN 2
-         WHEN 'completed' THEN 3
-         ELSE 4 END, assignments.updated_at DESC
+         WHEN 'draft' THEN 2
+         WHEN 'awaiting_approval' THEN 3
+         WHEN 'completed' THEN 4
+         ELSE 5 END, assignments.updated_at DESC
        LIMIT 100`,
     )
     .bind(companyId)

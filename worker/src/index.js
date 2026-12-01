@@ -67,6 +67,7 @@ import {
   requestApproval,
   startAssignment,
 } from "./ops.js";
+import { applyIndustryTemplate } from "./industry-templates.js";
 import { sendAdminLink, sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
@@ -358,6 +359,16 @@ async function platformReview(request, env, url) {
         return redirect("/admin?notice=" + encodeURIComponent(`Marked ${owner.email} as verified. You can approve now.`));
       }
       await reviewCompany(env.DB, reviewMatch[1], action, admin.email || ownerEmail, note);
+      if (action === "approve" || action === "reactivate") {
+        try {
+          const company = await env.DB.prepare("SELECT industry, industry_template_applied_at FROM companies WHERE id = ?").bind(reviewMatch[1]).first();
+          if (company && !company.industry_template_applied_at) {
+            await applyIndustryTemplate(env.DB, reviewMatch[1], company.industry || "Other", { actorUserId: null });
+          }
+        } catch (templateError) {
+          console.log(JSON.stringify({ event: "industry_template_auto_failed", error: String(templateError?.message || templateError) }));
+        }
+      }
       return redirect("/admin");
     } catch (error) {
       try {
@@ -962,7 +973,38 @@ async function dashboard(request, env, url) {
       await saveCompany(env.DB, user.company_id, Object.fromEntries(await request.formData()));
       return redirect("/app/settings");
     }
-    return html(settingsPage({ user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)), team: await listTeam(env.DB, user.company_id), apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id) }));
+    const notice = url.searchParams.get("template") === "1" ? "Industry template applied." : "";
+    return html(settingsPage({
+      user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)),
+      team: await listTeam(env.DB, user.company_id),
+      apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
+      notice,
+    }));
+  }
+  if (path === "/app/settings/industry" && request.method === "POST") {
+    guard("settings");
+    try {
+      const form = Object.fromEntries(await request.formData());
+      const result = await applyIndustryTemplate(env.DB, user.company_id, form.industry || user.industry || "Other", {
+        actorUserId: user.id,
+        forcePolicy: form.forcePolicy === "on",
+      });
+      return html(settingsPage({
+        user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)),
+        team: await listTeam(env.DB, user.company_id),
+        apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
+        notice: `${result.pack.label} template applied.`,
+        templateSummary: result.summary,
+      }));
+    } catch (error) {
+      if (!error.status) throw error;
+      return html(settingsPage({
+        user,
+        team: await listTeam(env.DB, user.company_id),
+        apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
+        error: error.message,
+      }), error.status);
+    }
   }
   if (path === "/app/settings/team" && request.method === "POST") {
     guard("settings");

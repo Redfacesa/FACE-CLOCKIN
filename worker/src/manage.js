@@ -3,6 +3,7 @@ import { faceCapture } from "./faceui.js";
 import { rands } from "./payroll.js";
 import { INDUSTRIES, PLANS } from "./platform.js";
 import { BRAND } from "./brand.js";
+import { INDUSTRY_PACKS, INDUSTRY_TEMPLATE_IDS } from "./industry-templates.js";
 import { PACKAGE_INCLUDES, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
 const NAV = [
@@ -440,7 +441,7 @@ export function leavePage({ user, leave, employees, error = "" }) {
 export function jobsPage({ user, jobs = [], employees = [], notice = "", error = "" }) {
   const options = employees.map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
   return app(user, "Jobs", `
-    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Jobs</h1><p class="muted">Assignment → Action → Evidence → Approval → Outcome. Ordinary clock-ins still work without a job.</p></div></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Jobs</h1><p class="muted">Assignment → Action → Evidence → Approval → Outcome. Draft rows from an industry template stay unassigned until you open them. Ordinary clock-ins still work without a job.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
     <section class="card">
@@ -466,13 +467,13 @@ export function jobDetailPage({ user, job, trail, employees = [], notice = "", e
   const options = employees.map((row) => `<option value="${escapeHtml(row.id)}" ${job.subject_id === row.id ? "selected" : ""}>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
   const canEdit = !["completed", "cancelled"].includes(job.status);
   return app(user, job.title, `
-    <header class="head"><div><p class="eyebrow">Job record</p><h1>${escapeHtml(job.title)}</h1><p class="muted">${job.reference ? escapeHtml(job.reference) + " · " : ""}Status ${escapeHtml(job.status)} · ${escapeHtml(name)}</p></div>
+    <header class="head"><div><p class="eyebrow">${job.status === "draft" ? "Template draft" : "Job record"}</p><h1>${escapeHtml(job.title)}</h1><p class="muted">${job.reference ? escapeHtml(job.reference) + " · " : ""}Status ${escapeHtml(job.status)} · ${escapeHtml(name)}</p></div>
       <p class="row"><a class="button quiet" href="/app/jobs">All jobs</a></p></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
     <section class="stats">${stat("Status", job.status)}${stat("Employee", name)}${stat("Actions", trail.actions.length)}${stat("Evidence", trail.evidence.length)}${stat("Approvals", trail.approvals.length)}</section>
-    ${canEdit && !job.subject_id ? `<section class="card"><h2>Assign employee</h2><form method="post" action="/app/jobs/${escapeHtml(job.id)}/assign"><label>Employee<select name="subjectId" required>${options}</select></label><button class="button" type="submit">Assign</button></form></section>` : ""}
-    ${canEdit && job.subject_id && job.status === "open" ? `<form method="post" action="/app/jobs/${escapeHtml(job.id)}/start"><button class="button" type="submit">Start job</button></form>` : ""}
+    ${canEdit && !job.subject_id ? `<section class="card"><h2>Assign employee</h2><p class="muted">${job.status === "draft" ? "Assigning opens this industry template draft as a live job." : ""}</p><form method="post" action="/app/jobs/${escapeHtml(job.id)}/assign"><label>Employee<select name="subjectId" required>${options}</select></label><button class="button" type="submit">Assign</button></form></section>` : ""}
+    ${canEdit && job.subject_id && (job.status === "open" || job.status === "draft") ? `<form method="post" action="/app/jobs/${escapeHtml(job.id)}/start"><button class="button" type="submit">Start job</button></form>` : ""}
     ${canEdit ? `<section class="split">
       <div class="card"><h2>Add note evidence</h2><form method="post" action="/app/jobs/${escapeHtml(job.id)}/evidence"><input type="hidden" name="kind" value="note"><label>Note<textarea name="note" rows="4" required></textarea></label><button class="button quiet" type="submit">Attach note</button></form></div>
       <div class="card"><h2>Add photo evidence</h2><form method="post" action="/app/jobs/${escapeHtml(job.id)}/evidence" enctype="multipart/form-data"><input type="hidden" name="kind" value="photo"><label>Photo<input type="file" name="photo" accept="image/*" required></label><button class="button quiet" type="submit">Attach photo</button></form></div>
@@ -549,9 +550,13 @@ export function billingPage({ user, subscription, used, notice = "" }) {
     </section>`);
 }
 
-export function settingsPage({ user, team, apiToken = "", error = "" }) {
+export function settingsPage({ user, team, apiToken = "", notice = "", error = "", templateSummary = null }) {
+  const currentIndustry = user.industry_template || user.industry || "Other";
+  const options = INDUSTRY_TEMPLATE_IDS.map((id) => `<option value="${escapeHtml(id)}" ${currentIndustry === id ? "selected" : ""}>${escapeHtml(id)}</option>`).join("");
+  const pack = INDUSTRY_PACKS[currentIndustry] || INDUSTRY_PACKS.Other;
   return app(user, "Settings", `
     <header class="head"><div><h1>Settings</h1></div></header>
+    ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
     <form method="post" action="/app/settings">
       <label>Company name<input name="companyName" value="${escapeHtml(user.company_name)}" required></label>
@@ -561,6 +566,18 @@ export function settingsPage({ user, team, apiToken = "", error = "" }) {
       <label>Default start<input name="defaultStart" value="${escapeHtml(user.default_start ?? "08:00")}"></label>
       <button class="button" type="submit">Save company</button>
     </form>
+    ${can(user.role, "settings") ? `<section class="card">
+      <p class="eyebrow">Phase 6 · Industry template</p>
+      <h2>${escapeHtml(pack.label)} starter pack</h2>
+      <p class="muted">${escapeHtml(pack.summary)} Applied packs only add missing roles, zones, draft jobs, and assets. They do not delete your data.</p>
+      <p class="muted">Last applied: ${user.industry_template_applied_at ? escapeHtml(user.industry_template_applied_at) : "Not yet"} · Template ${escapeHtml(user.industry_template || "none")}</p>
+      ${templateSummary ? `<p class="muted">Added ${templateSummary.roles} roles, ${templateSummary.departments} departments, ${templateSummary.zones} zones, ${templateSummary.jobs} draft jobs, ${templateSummary.assets} assets${templateSummary.policy ? ", payroll rules" : ""}.</p>` : ""}
+      <form method="post" action="/app/settings/industry">
+        <label>Industry<select name="industry">${options}</select></label>
+        <label class="check"><input type="checkbox" name="forcePolicy"> Also replace payroll rules and default start with this pack</label>
+        <button class="button" type="submit">Apply industry template</button>
+      </form>
+    </section>` : ""}
     <h2>Connect an external system</h2>
     <section class="card"><p class="muted">Send this token as Authorization: Bearer. It reads this company's attendance only.</p><p class="mono">${escapeHtml(apiToken)}</p><p class="mono">GET /api/v1/attendance?month=2026-11</p><p class="mono">POST /api/identify</p><p class="mono">POST /api/clock</p></section>
     <table class="card"><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>${team.map((member) => `<tr><td>${escapeHtml(member.full_name)}</td><td>${escapeHtml(member.email)}</td><td>${escapeHtml(member.role)}</td></tr>`).join("")}</tbody></table>
