@@ -337,6 +337,35 @@ export function landingPage() {
  }
  tick();
  setInterval(tick, 2200);
+ // #region agent log
+ (function debugLandingScroll() {
+   const sections = [...document.querySelectorAll("section.section, section.hero, section.close")].map((el) => ({
+     id: el.id || el.className,
+     top: Math.round(el.getBoundingClientRect().top + window.scrollY),
+     h: Math.round(el.getBoundingClientRect().height),
+   }));
+   const payload = {
+     sessionId: "367b72",
+     runId: "pre-fix",
+     hypothesisId: "E",
+     location: "site.js:landingPage",
+     message: "landing scroll height",
+     data: {
+       viewportH: window.innerHeight,
+       docH: document.documentElement.scrollHeight,
+       screens: Math.round((document.documentElement.scrollHeight / window.innerHeight) * 10) / 10,
+       sectionCount: sections.length,
+       sections,
+     },
+     timestamp: Date.now(),
+   };
+   fetch("http://127.0.0.1:7620/ingest/12527803-9479-4c39-81ff-fd2dccf3d32c", {
+     method: "POST",
+     headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "367b72" },
+     body: JSON.stringify(payload),
+   }).catch(() => {});
+ })();
+ // #endregion
  </script>
  </body></html>`;
 }

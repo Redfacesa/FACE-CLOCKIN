@@ -839,5 +839,43 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       const eyeDistance = Math.hypot(right.x - left.x, right.y - left.y) || 1;
       return { yaw: (nose.x - (left.x + right.x) / 2) / eyeDistance, pitch: (nose.y - (left.y + right.y) / 2) / eyeDistance };
     }
+    // #region agent log
+    (function debugFaceStartLayout() {
+      const btn = document.querySelector("#face-start");
+      const box = document.querySelector("#face-box");
+      const frame = document.querySelector("#scan-frame");
+      if (!btn || !box) return;
+      const br = btn.getBoundingClientRect();
+      const fr = frame ? frame.getBoundingClientRect() : null;
+      const inView = br.top >= 0 && br.bottom <= window.innerHeight && br.height > 0;
+      const payload = {
+        sessionId: "367b72",
+        runId: "pre-fix",
+        hypothesisId: "C",
+        location: "faceui.js:faceCapture",
+        message: "face-start visibility on load",
+        data: {
+          enroll,
+          buttonTop: Math.round(br.top),
+          buttonBottom: Math.round(br.bottom),
+          viewportH: window.innerHeight,
+          inView,
+          needsScroll: br.top > window.innerHeight || br.bottom > window.innerHeight,
+          hiddenAttr: btn.hidden,
+          frameMinH: frame ? getComputedStyle(frame).minHeight : null,
+          frameH: fr ? Math.round(fr.height) : null,
+          boxH: Math.round(box.getBoundingClientRect().height),
+          scrollY: Math.round(window.scrollY),
+          docH: document.documentElement.scrollHeight,
+        },
+        timestamp: Date.now(),
+      };
+      fetch("http://127.0.0.1:7620/ingest/12527803-9479-4c39-81ff-fd2dccf3d32c", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "367b72" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    })();
+    // #endregion
   </script>`;
 }

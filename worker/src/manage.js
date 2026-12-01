@@ -128,11 +128,48 @@ export function loginPage({ error = "" } = {}) {
  edit.hidden = true;
  review.hidden = false;
  };
- document.querySelector("#login-edit-btn").onclick = () => {
- review.hidden = true;
- edit.hidden = false;
- };
- </script>`);
+      document.querySelector("#login-edit-btn").onclick = () => {
+        review.hidden = true;
+        edit.hidden = false;
+      };
+      // #region agent log
+      (function debugLoginLayout() {
+        const password = document.querySelector('#login-edit input[name="password"]');
+        const button = document.querySelector("#login-review-btn");
+        const section = document.querySelector("#login-edit");
+        const form = document.querySelector("#login-form");
+        if (!password || !button || !section || !form) return;
+        const pr = password.getBoundingClientRect();
+        const br = button.getBoundingClientRect();
+        const csSection = getComputedStyle(section);
+        const csForm = getComputedStyle(form);
+        const payload = {
+          sessionId: "367b72",
+          runId: "pre-fix",
+          hypothesisId: "A",
+          location: "manage.js:loginPage",
+          message: "login password-to-button gap",
+          data: {
+            gapPx: Math.round((br.top - pr.bottom) * 100) / 100,
+            buttonTouchesPassword: br.top - pr.bottom < 4,
+            sectionDisplay: csSection.display,
+            sectionGap: csSection.gap,
+            formDisplay: csForm.display,
+            formGap: csForm.gap,
+            formChildCount: form.children.length,
+            sectionChildCount: section.children.length,
+            viewportH: window.innerHeight,
+          },
+          timestamp: Date.now(),
+        };
+        fetch("http://127.0.0.1:7620/ingest/12527803-9479-4c39-81ff-fd2dccf3d32c", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "367b72" },
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      })();
+      // #endregion
+    </script>`);
 }
 
 export function pendingPage({ email, warning = "", verifyLink = "" }) {
