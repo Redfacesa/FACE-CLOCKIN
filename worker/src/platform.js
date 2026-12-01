@@ -780,9 +780,15 @@ export async function recordConsent(db, companyId, employeeId) {
 export async function consentRows(db, companyId) {
   const rows = await db.prepare(
     `SELECT employees.id, employees.first_name, employees.last_name, employees.employee_number,
-            consents.consented_at, consents.withdrawn_at
+            consents.consented_at, consents.withdrawn_at,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM face_templates
+              WHERE face_templates.company_id = employees.company_id
+                AND face_templates.employee_id = employees.id
+                AND face_templates.status = 'active'
+            ) THEN 1 ELSE 0 END AS face_ready
      FROM employees
-     LEFT JOIN consents ON consents.employee_id = employees.id AND consents.company_id = employees.company_id AND consents.withdrawn_at IS NULL
+     LEFT JOIN consents ON consents.employee_id = employees.id AND consents.company_id = employees.company_id AND consents.purpose = 'attendance-face' AND consents.withdrawn_at IS NULL
      WHERE employees.company_id = ? AND employees.status = 'active' AND COALESCE(employees.kind, 'employee') = 'employee'
      ORDER BY employees.first_name`,
   ).bind(companyId).all();
@@ -820,6 +826,8 @@ export async function board(db, companyId, workDate, timeZone, defaultStart = "0
       minutes,
       firstLabel: firstIn ? zonedNow(new Date(firstIn.occurred_at), timeZone).timeLabel : "—",
       lastLabel: last ? zonedNow(new Date(last.occurred_at), timeZone).timeLabel : "—",
+      firstMethod: firstIn?.method ?? "",
+      lastMethod: last?.method ?? "",
       method: last?.method ?? "",
     };
   });

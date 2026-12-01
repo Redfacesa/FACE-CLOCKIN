@@ -6,24 +6,57 @@ import { BRAND } from "./brand.js";
 import { INDUSTRY_PACKS, INDUSTRY_TEMPLATE_IDS } from "./industry-templates.js";
 import { PACKAGE_INCLUDES, PRICING, billedSeats, monthlyZarLabel, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
-const NAV = [
-  ["Overview", "/app", "overview"],
-  ["Employees", "/app/employees", "employees"],
-  ["Clocking Stations", "/app/stations", "stations"],
-  ["NFC & QR Access", "/app/access", "credentials"],
-  ["Face Registration", "/app/face", "face"],
-  ["Attendance", "/app/attendance", "attendance"],
-  ["Jobs", "/app/jobs", "jobs"],
-  ["Sites & Zones", "/app/zones", "zones"],
-  ["Visitors", "/app/visitors", "visitors"],
-  ["Assets", "/app/assets", "assets"],
-  ["Shifts & Schedules", "/app/shifts", "shifts"],
-  ["Leave Management", "/app/leave", "leave"],
-  ["Reports", "/app/reports", "reports"],
-  ["Audit", "/app/audit", "audit"],
-  ["Billing", "/app/billing", "billing"],
-  ["Settings", "/app/settings", "settings"],
+/** Grouped sidebar: daily insight, face clock (essential), people, access, work, company. */
+const NAV_GROUPS = [
+  {
+    label: "Daily",
+    items: [
+      ["Overview", "/app", "overview"],
+      ["Attendance", "/app/attendance", "attendance"],
+      ["Reports", "/app/reports", "reports"],
+    ],
+  },
+  {
+    label: "Face clock",
+    items: [
+      ["Face Clock", "/app/face", "face"],
+      ["Stations", "/app/stations", "stations"],
+    ],
+  },
+  {
+    label: "People",
+    items: [
+      ["Employees", "/app/employees", "employees"],
+      ["Shifts", "/app/shifts", "shifts"],
+      ["Leave", "/app/leave", "leave"],
+    ],
+  },
+  {
+    label: "Access",
+    items: [
+      ["NFC & QR", "/app/access", "credentials"],
+      ["Sites & Zones", "/app/zones", "zones"],
+      ["Visitors", "/app/visitors", "visitors"],
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      ["Jobs", "/app/jobs", "jobs"],
+      ["Assets", "/app/assets", "assets"],
+    ],
+  },
+  {
+    label: "Company",
+    items: [
+      ["Audit", "/app/audit", "audit"],
+      ["Billing", "/app/billing", "billing"],
+      ["Settings", "/app/settings", "settings"],
+    ],
+  },
 ];
+
+const NAV = NAV_GROUPS.flatMap((group) => group.items);
 
 export function homePage() {
   return shell("Redface Workforce", `
@@ -62,25 +95,28 @@ export function signupPage({ error = "", values = {} } = {}) {
 
 export function loginPage({ error = "" } = {}) {
   return shell("Sign in", `
-    <main class="gate">
+    <main class="gate gate-login">
       <p class="mark">CLOK <em>IT</em></p>
       <h1>Company sign in</h1>
-      <p class="lead">This opens your business workspace for employees, stations, and attendance. Pause to check the email before you enter.</p>
+      <p class="lead">Opens your workspace for Face Clock, stations, employees, and attendance. Check the email, then continue.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-      <form id="login-form" method="post" action="/login">
+      <form id="login-form" class="auth-form" method="post" action="/login">
         <section id="login-edit">
-          <label>Email<input name="email" type="email" required></label>
-          <label>Password<input name="password" type="password" required></label>
-          <button class="button" type="button" id="login-review-btn">Review before sign in</button>
+          <label>Email<input name="email" type="email" required autocomplete="username"></label>
+          <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+          <button class="button button-block" type="button" id="login-review-btn">Continue</button>
         </section>
         <section id="login-review" hidden>
           <p class="lead">You are about to open the workspace as:</p>
           <p><strong id="login-review-email"></strong></p>
           <p class="muted">If that email is wrong, go back and fix it before continuing.</p>
-          <p class="row"><button class="button quiet" type="button" id="login-edit-btn">Go back and fix</button> <button class="button" type="submit">Confirm and enter workspace</button></p>
+          <div class="auth-actions">
+            <button class="button quiet button-block" type="button" id="login-edit-btn">Go back</button>
+            <button class="button button-block" type="submit">Sign in</button>
+          </div>
         </section>
       </form>
-      <p class="sub" style="margin-top:18px"><a href="/admin">Platform admin / approvals</a></p>
+      <p class="auth-secondary"><a href="/admin">Platform admin / approvals</a></p>
     </main>
     <script>
       const form = document.querySelector("#login-form");
@@ -144,8 +180,8 @@ export function overviewPage({ user, board, workDate }) {
   const paid = Boolean(user.paid_at);
   const active = user.company_status === "active";
   return app(user, "Overview", `
-    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(user.company_name)}</h1><p class="muted">${escapeHtml(workDate)} · identity-powered attendance</p></div>
-      <p class="row"><a class="button" href="/app/employees">Add people</a><a class="button quiet" href="/app/stations">Stations</a><a class="button quiet" href="/app/reports">Reports</a></p></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(user.company_name)}</h1><p class="muted">${escapeHtml(workDate)} · Face Clock + attendance</p></div>
+      <p class="row"><a class="button" href="/app/face">Face Clock</a><a class="button quiet" href="/app/stations">Open stations</a><a class="button quiet" href="/app/employees">Add people</a></p></header>
     <section class="stats">
       ${stat("Workspace", active ? "Active" : escapeHtml(user.company_status || "Pending"))}
       ${stat("Setup", paid ? "Paid" : "Due")}
@@ -153,11 +189,17 @@ export function overviewPage({ user, board, workDate }) {
       ${stat("Clocked in", board.clockedIn)}
       ${stat("Late", board.late)}
     </section>
+    <section class="card face-essential">
+      <p class="eyebrow">Essential</p>
+      <h2>Face Clock</h2>
+      <p class="muted">Register faces with consent, then clock on the live station. Red detection pointers turn green on success. NFC, QR and PIN stay as backups.</p>
+      <p class="row"><a class="button" href="/app/face">Register faces</a><a class="button quiet" href="/app/stations">Station preview</a><a class="button quiet" href="/app/attendance">Attendance board</a></p>
+    </section>
     ${active ? "" : `<section class="card"><p class="eyebrow">Access pipeline</p><h2>Workspace not open yet</h2><p class="muted">${paid ? "Setup is paid. Red Face still needs to approve before stations go live." : "Pay setup on Billing, then Red Face reviews and unlocks."}</p><p class="row">${paid ? "" : `<a class="button" href="/app/billing">Pay setup</a>`}<a class="button quiet" href="/app/settings">Company details</a></p></section>`}
     <section class="split">
       <div class="card">
         <h2>Live attendance</h2>
-        <table>${board.rows.slice(0, 8).map((row) => `<tr><td>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</td><td>${escapeHtml(row.lastLabel)}</td><td>${escapeHtml(labelState(row.state))}</td></tr>`).join("") || "<tr><td>No employees yet.</td></tr>"}</table>
+        <div class="attend-grid compact">${board.rows.slice(0, 8).map((row) => attendBlock(row)).join("") || "<p class='muted'>No employees yet.</p>"}</div>
       </div>
       <div class="card">
         <h2>Recent activity</h2>
@@ -419,10 +461,26 @@ export function assetsPage({ user, assets = [], employees = [], trail = [], sele
 }
 
 export function facePage({ user, people }) {
-  return app(user, "Face Registration", `
-    <header class="head"><div><h1>Face registration</h1><p class="muted">Open an employee profile and register the face there. The station compares a live blink against a protected biometric template — not a shared photo gallery. PIN, NFC and QR remain available if the camera cannot be used.</p></div></header>
-    <table class="card"><thead><tr><th>Employee</th><th>Consent</th><th></th></tr></thead>
-    <tbody>${people.map((person) => `<tr><td>${escapeHtml(person.first_name)} ${escapeHtml(person.last_name)}</td><td>${person.consented_at ? "Given" : "Not given"}</td><td><a href="/app/employees/${person.id}">Register face</a></td></tr>`).join("")}</tbody></table>`);
+  return app(user, "Face Clock", `
+    <header class="head"><div><p class="eyebrow">Essential</p><h1>Face Clock</h1><p class="muted">Register each person here, then clock on a live station. The station compares a live blink to a protected template — not a shared photo gallery. NFC, QR and PIN remain available.</p></div>
+      <a class="button" href="/app/stations">Open stations</a></header>
+    <div class="face-list">
+      ${people.map((person) => {
+        const ready = Number(person.face_ready) === 1;
+        const consented = Boolean(person.consented_at);
+        return `<article class="card face-row">
+          <div>
+            <h2>${escapeHtml(person.first_name)} ${escapeHtml(person.last_name)}</h2>
+            <p class="muted">${escapeHtml(person.employee_number || "")} · Consent ${consented ? "given" : "needed"} · Face ${ready ? "registered" : "not registered"}</p>
+          </div>
+          <p class="row">
+            ${ready
+              ? `<span class="pill good">Registered</span><a class="button quiet" href="/app/employees/${person.id}">Open profile</a>`
+              : `<a class="button" href="/app/employees/${person.id}">Register face</a>`}
+          </p>
+        </article>`;
+      }).join("") || `<section class="card"><p class="muted">Add employees first, then register faces here.</p><p><a class="button" href="/app/employees">Add people</a></p></section>`}
+    </div>`);
 }
 
 export function auditPage({ user, events = [], q = "", entityType = "", notice = "", error = "" }) {
@@ -458,11 +516,18 @@ export function auditPage({ user, events = [], q = "", entityType = "", notice =
 
 export function attendancePage({ user, board }) {
   return app(user, "Attendance", `
-    <header class="head"><div><h1>Attendance</h1><p class="muted">One record per employee, whichever credential they used.</p></div></header>
-    <table class="card"><thead><tr><th>Employee</th><th>State</th><th>First in</th><th>Last mark</th><th>Method</th></tr></thead>
-    <tbody>${board.rows.map((row) => `<tr><td>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</td><td>${escapeHtml(labelState(row.state))}</td><td>${escapeHtml(row.firstLabel)}</td><td>${escapeHtml(row.lastLabel)}</td><td>${escapeHtml(row.method)}</td></tr>`).join("")}</tbody></table>
+    <header class="head"><div><h1>Attendance</h1><p class="muted">Colour blocks by state. First in and last mark show time and method (face, NFC, QR, PIN).</p></div>
+      <a class="button quiet" href="/app/face">Face Clock</a></header>
+    <section class="stats attend-summary">
+      ${stat("Clocked in", board.clockedIn)}
+      ${stat("Clocked out", board.clockedOut)}
+      ${stat("Absent", board.absent)}
+      ${stat("Late", board.late)}
+      ${stat("On leave", board.rows.filter((row) => row.state === "leave").length)}
+    </section>
+    <div class="attend-grid">${board.rows.map((row) => attendBlock(row)).join("") || `<section class="card"><p class="muted">No employees on the board yet.</p></section>`}</div>
     <h2>Latest activity</h2>
-    <table class="card">${board.activity.map((event) => `<tr><td>${escapeHtml(event.timeLabel)}</td><td>${escapeHtml(event.name)}</td><td>${escapeHtml(event.event_type)}</td><td>${escapeHtml(event.method)}</td></tr>`).join("")}</table>`);
+    <table class="card">${board.activity.map((event) => `<tr><td>${escapeHtml(event.timeLabel)}</td><td>${escapeHtml(event.name)}</td><td>${escapeHtml(event.event_type === "CLOCK_IN" ? "In" : "Out")}</td><td><span class="method-chip">${escapeHtml(methodLabel(event.method))}</span></td></tr>`).join("") || "<tr><td colspan='4'>No clock activity yet.</td></tr>"}</table>`);
 }
 
 export function stationsPage({ user, stations, origin, error = "" }) {
@@ -795,60 +860,113 @@ function labelState(state) {
   return "Absent";
 }
 
+function methodLabel(method) {
+  const key = String(method || "").toLowerCase();
+  if (key === "face") return "Face";
+  if (key === "nfc") return "NFC";
+  if (key === "qr") return "QR";
+  if (key === "pin") return "PIN";
+  return method ? String(method).toUpperCase() : "—";
+}
+
+function attendBlock(row) {
+  const state = row.state || "absent";
+  const firstMethod = methodLabel(row.firstMethod);
+  const lastMethod = methodLabel(row.lastMethod || row.method);
+  return `<article class="attend-block state-${escapeHtml(state)}">
+    <div class="attend-top">
+      <strong>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</strong>
+      <span class="attend-state">${escapeHtml(labelState(state))}</span>
+    </div>
+    <div class="attend-meta">
+      <div><span class="muted">First in</span><em>${escapeHtml(row.firstLabel)}</em><span class="method-chip">${escapeHtml(firstMethod)}</span></div>
+      <div><span class="muted">Last mark</span><em>${escapeHtml(row.lastLabel)}</em><span class="method-chip">${escapeHtml(lastMethod)}</span></div>
+    </div>
+  </article>`;
+}
+
 function app(user, title, body) {
-  const links = NAV.filter(([, , action]) => can(user.role, action));
+  const navHtml = NAV_GROUPS.map((group) => {
+    const links = group.items.filter(([, , action]) => can(user.role, action));
+    if (!links.length) return "";
+    const essential = group.label === "Face clock" ? " nav-group-essential" : "";
+    return `<div class="nav-group${essential}"><p class="nav-label">${escapeHtml(group.label)}</p>${links.map(([label, href]) => `<a href="${href}">${escapeHtml(label)}</a>`).join("")}</div>`;
+  }).join("");
   return shell(`${title} · ${user.company_name}`, `<div class="app"><aside>
       <a class="brand-lock" href="/app"><img src="${BRAND.logoLargeUrl}" height="40" alt="${BRAND.product}"></a>
       <strong>${escapeHtml(user.company_name)}</strong>
-      <nav>${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav>
+      <nav>${navHtml}</nav>
       <form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form>
     </aside><main>${body}</main></div>`);
 }
 
 function shell(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><title>${escapeHtml(title)}</title><style>
-    :root { color-scheme: dark; --bg:#070709; --panel:rgba(255,255,255,.045); --ink:#f6f4f2; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --red:#ff2a3a; --good:#3ddc84; --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); }
-    * { box-sizing: border-box; } html, body { min-height:100%; } body { margin:0; color:var(--ink); font-family: "Avenir Next", "Segoe UI", sans-serif; line-height:1.45; background:radial-gradient(700px 240px at 0 0, rgba(255,42,58,.35), transparent 60%), radial-gradient(640px 220px at 100% 0, rgba(255,42,58,.18), transparent 62%), var(--bg); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+    :root { color-scheme: dark; --bg:#070709; --panel:rgba(255,255,255,.045); --ink:#f6f4f2; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --red:#ff2a3a; --good:#3ddc84; --warn:#f0b429; --out:#7eb8ff; --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); }
+    * { box-sizing: border-box; } html, body { min-height:100%; } body { margin:0; color:var(--ink); font-family: "Avenir Next", "Segoe UI", sans-serif; line-height:1.45; background:radial-gradient(720px 280px at 50% -10%, rgba(255,42,58,.22), transparent 58%), var(--bg); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
     a { color: white; } .mark { letter-spacing:.16em; font-size:14px; margin:0; } .mark em { color:var(--red); font-style:normal; } .sub { letter-spacing:.22em; color:var(--muted); font-size:11px; margin:4px 0 18px; }
     .brand-lock { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; margin:0 0 18px; letter-spacing:.08em; font-size:13px; font-weight:650; }
     .brand-lock img { height:40px; width:auto; display:block; background:transparent; border-radius:0; box-shadow:none; }
     .brand-lock span { display:grid; gap:3px; } .brand-lock em { color:var(--red); font-style:normal; }
     .brand-lock small { letter-spacing:.16em; color:var(--muted); font-size:10px; font-weight:500; }
-    .app { display:grid; grid-template-columns:250px 1fr; min-height:100vh; min-height:100dvh; } aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:calc(28px + var(--safe-top)) 22px 28px; }
-    aside nav a { display:block; color:var(--muted); text-decoration:none; padding:10px 12px; border-radius:14px; } aside nav a:hover { color:white; background:rgba(255,42,58,.12); } main { padding:36px 32px calc(72px + var(--safe-bottom)); }
+    .app { display:grid; grid-template-columns:260px 1fr; min-height:100vh; min-height:100dvh; } aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:calc(28px + var(--safe-top)) 18px 28px; }
+    aside nav { display:grid; gap:14px; } .nav-group { display:grid; gap:2px; } .nav-label { margin:0 0 4px; padding:0 12px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); }
+    .nav-group-essential { padding:8px 0; border-radius:16px; background:rgba(255,42,58,.08); border:1px solid rgba(255,42,58,.22); }
+    .nav-group-essential .nav-label { color:var(--red); }
+    aside nav a { display:block; color:var(--muted); text-decoration:none; padding:9px 12px; border-radius:12px; font-size:14px; } aside nav a:hover { color:white; background:rgba(255,42,58,.12); } main { padding:36px 32px calc(72px + var(--safe-bottom)); }
     h1 { font-weight:560; letter-spacing:-.04em; margin:0; font-size:clamp(32px, 4vw, 48px); } h2 { font-weight:560; letter-spacing:-.03em; margin:0 0 8px; } .muted, .eyebrow { color:var(--muted); } .eyebrow { text-transform:uppercase; letter-spacing:.16em; font-size:12px; margin:0 0 8px; color:var(--red); }
     .head { display:flex; justify-content:space-between; gap:18px; align-items:end; margin-bottom:28px; }
-    .stats { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; } .stat, .card { background:var(--panel); border:1px solid var(--line); border-radius:22px; box-shadow:0 0 0 1px rgba(255,42,58,.08), 0 18px 40px rgba(0,0,0,.28); }
+    .stats { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; } .stat, .card { background:var(--panel); border:1px solid var(--line); border-radius:22px; }
     .stat { padding:18px; border-top:2px solid var(--red); } .stat span { color:var(--muted); font-size:13px; } .stat strong { display:block; font-size:34px; margin-top:10px; letter-spacing:-.04em; }
     .split, .stations { display:grid; grid-template-columns:1.2fr .8fr; gap:16px; margin-top:16px; } .stations { grid-template-columns:1fr 1fr; }
-    .card { padding:28px; margin-top:16px; } table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:12px 8px; border-bottom:1px solid var(--line); }
-    .bars { display:flex; align-items:end; gap:8px; height:140px; } .bars div { flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; height:100%; } .bars span { display:block; width:100%; background:linear-gradient(180deg,#ff3144,#9f1224); border-radius:8px 8px 0 0; min-height:4px; }
+    .card { padding:28px; margin-top:16px; } .face-essential { border-color:rgba(255,42,58,.35); background:rgba(255,42,58,.07); }
+    .face-list { display:grid; gap:12px; margin-top:8px; } .face-row { display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap; margin-top:0; padding:20px 22px; }
+    .face-row h2 { font-size:20px; margin:0; }
+    table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:12px 8px; border-bottom:1px solid var(--line); }
+    .bars { display:flex; align-items:end; gap:8px; height:140px; } .bars div { flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; height:100%; } .bars span { display:block; width:100%; background:var(--red); border-radius:8px 8px 0 0; min-height:4px; }
     form { display:grid; gap:12px; max-width:480px; margin-top:18px; } label, .check { display:grid; gap:6px; } input, select, textarea { background:rgba(0,0,0,.35); color:white; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font:inherit; }
-    .button, button.button { background:linear-gradient(180deg,#ff3144,#9f1224); color:white; border:0; border-radius:16px; padding:12px 18px; font:inherit; text-decoration:none; display:inline-block; box-shadow:0 0 18px rgba(255,42,58,.35); }
-    .quiet { background:transparent; border:1px solid rgba(255,42,58,.4); box-shadow:none; } button.text { background:none; border:0; color:var(--muted); padding:16px 0; font:inherit; box-shadow:none; }
-    .gate { max-width:560px; margin:0 auto; padding:72px 22px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    .button, button.button { background:var(--red); color:white; border:0; border-radius:14px; padding:13px 18px; font:inherit; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+    .button:hover, button.button:hover { filter:brightness(1.06); }
+    .quiet { background:transparent; border:1px solid rgba(255,42,58,.45); color:#fff; } button.text { background:none; border:0; color:var(--muted); padding:16px 0; font:inherit; }
+    .button-block { width:100%; } .auth-form { max-width:100%; margin-top:22px; } .auth-actions { display:grid; gap:10px; } .auth-secondary { margin-top:22px; } .auth-secondary a { color:var(--muted); font-size:13px; }
+    .gate { max-width:560px; margin:0 auto; padding:72px 22px; } .gate-login { max-width:420px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    .pill { display:inline-flex; align-items:center; padding:8px 12px; border-radius:999px; border:1px solid var(--line); font-size:13px; color:var(--muted); } .pill.good { color:var(--good); border-color:rgba(61,220,132,.35); background:rgba(61,220,132,.08); }
+    .attend-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px; margin-top:16px; }
+    .attend-grid.compact { margin-top:12px; grid-template-columns:1fr; }
+    .attend-block { border:1px solid var(--line); border-radius:18px; padding:16px; background:rgba(255,255,255,.03); border-left:4px solid var(--muted); }
+    .attend-block.state-in { border-left-color:var(--good); background:rgba(61,220,132,.08); }
+    .attend-block.state-out { border-left-color:var(--out); background:rgba(126,184,255,.08); }
+    .attend-block.state-leave { border-left-color:var(--warn); background:rgba(240,180,41,.08); }
+    .attend-block.state-absent { border-left-color:var(--red); background:rgba(255,42,58,.07); }
+    .attend-top { display:flex; justify-content:space-between; gap:10px; align-items:start; margin-bottom:12px; }
+    .attend-top strong { font-size:16px; } .attend-state { font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+    .attend-meta { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .attend-meta div { display:grid; gap:4px; } .attend-meta em { font-style:normal; font-weight:600; }
+    .method-chip { display:inline-flex; width:fit-content; padding:3px 8px; border-radius:8px; border:1px solid var(--line); font-size:11px; letter-spacing:.04em; color:var(--muted); text-transform:uppercase; }
     [hidden] { display:none !important; }
     .plans { display:grid; gap:8px; } .choice { display:flex; gap:10px; align-items:center; } .mono { font-family: ui-monospace, monospace; word-break:break-all; }
     .preview { width:100%; height:640px; border:1px solid var(--line); border-radius:22px; background:#0d0d0d; }
     fieldset { border:1px solid var(--line); border-radius:16px; padding:16px; } .legal { color:var(--muted); font-size:12px; padding:8px 28px 28px; }
-    .pass { border:1px solid var(--line); border-radius:28px; padding:22px; background:linear-gradient(180deg, rgba(159,29,45,.28), rgba(255,255,255,.03)); }
+    .pass { border:1px solid var(--line); border-radius:28px; padding:22px; background:rgba(159,29,45,.18); }
     .pass .live { letter-spacing:.18em; color:#3ddc84; font-size:12px; }
     .pass .qr img { background:#fff; border-radius:16px; padding:8px; }
     @media (max-width:900px) {
       .app { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
-      .stats, .split, .stations { grid-template-columns:1fr; }
+      .stats, .split, .stations, .attend-summary { grid-template-columns:1fr 1fr; }
       main { padding:18px 14px calc(28px + var(--safe-bottom)); }
       .card { padding:18px; border-radius:24px; }
-      aside { position:sticky; top:0; z-index:8; border-right:0; border-bottom:1px solid var(--line); backdrop-filter:blur(18px); background:rgba(7,7,9,.92); padding:calc(14px + var(--safe-top)) 12px 12px; }
+      aside { position:sticky; top:0; z-index:8; border-right:0; border-bottom:1px solid var(--line); backdrop-filter:blur(18px); background:rgba(7,7,9,.92); padding:calc(14px + var(--safe-top)) 12px 12px; max-height:42vh; overflow:auto; }
       aside strong { display:none; }
       aside form { display:none; }
       .brand-lock { margin:0 0 10px; }
-      aside nav { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
-      aside nav a { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:16px; padding:12px 8px; min-height:56px; font-size:12px; text-align:center; display:flex; align-items:center; justify-content:center; }
-      .stats { grid-template-columns:1fr 1fr; }
+      aside nav { display:grid; grid-template-columns:1fr; gap:10px; }
+      .nav-group { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; padding:8px; }
+      .nav-label { grid-column:1 / -1; padding:0 4px; }
+      aside nav a { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:16px; padding:12px 8px; min-height:52px; font-size:12px; text-align:center; display:flex; align-items:center; justify-content:center; }
       .head { flex-direction:column; align-items:start; }
       .legal { padding-bottom:calc(18px + var(--safe-bottom)); }
       input, select, textarea, .button, button.button { font-size:16px; min-height:48px; }
+      .attend-grid { grid-template-columns:1fr; }
     }
     @media (display-mode: standalone) {
       body { user-select:none; }
