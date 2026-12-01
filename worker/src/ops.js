@@ -9,36 +9,38 @@ function httpError(message, status, code) {
   return error;
 }
 
-export async function listAssignments(db, companyId, { status } = {}) {
+export async function listAssignments(db, companyId, { status, siteId } = {}) {
+  const clauses = ["assignments.company_id = ?"];
+  const binds = [companyId];
   if (status) {
-    const rows = await db
-      .prepare(
-        `SELECT assignments.*, employees.first_name, employees.last_name, employees.employee_number
-         FROM assignments
-         LEFT JOIN employees ON employees.id = assignments.subject_id AND employees.company_id = assignments.company_id
-         WHERE assignments.company_id = ? AND assignments.status = ?
-         ORDER BY assignments.updated_at DESC`,
-      )
-      .bind(companyId, status)
-      .all();
-    return rows.results ?? [];
+    clauses.push("assignments.status = ?");
+    binds.push(status);
   }
-  const rows = await db
-    .prepare(
-      `SELECT assignments.*, employees.first_name, employees.last_name, employees.employee_number
-       FROM assignments
-       LEFT JOIN employees ON employees.id = assignments.subject_id AND employees.company_id = assignments.company_id
-       WHERE assignments.company_id = ?
-       ORDER BY CASE assignments.status
+  if (siteId) {
+    clauses.push("assignments.site_id = ?");
+    binds.push(siteId);
+  }
+  const where = clauses.join(" AND ");
+  const order = status
+    ? "ORDER BY assignments.updated_at DESC"
+    : `ORDER BY CASE assignments.status
          WHEN 'in_progress' THEN 0
          WHEN 'open' THEN 1
          WHEN 'draft' THEN 2
          WHEN 'awaiting_approval' THEN 3
          WHEN 'completed' THEN 4
          ELSE 5 END, assignments.updated_at DESC
-       LIMIT 100`,
+       LIMIT 100`;
+  const rows = await db
+    .prepare(
+      `SELECT assignments.*, employees.first_name, employees.last_name, employees.employee_number, sites.name AS site_name
+       FROM assignments
+       LEFT JOIN employees ON employees.id = assignments.subject_id AND employees.company_id = assignments.company_id
+       LEFT JOIN sites ON sites.id = assignments.site_id AND sites.company_id = assignments.company_id
+       WHERE ${where}
+       ${order}`,
     )
-    .bind(companyId)
+    .bind(...binds)
     .all();
   return rows.results ?? [];
 }
@@ -46,9 +48,10 @@ export async function listAssignments(db, companyId, { status } = {}) {
 export async function getAssignment(db, companyId, assignmentId) {
   return db
     .prepare(
-      `SELECT assignments.*, employees.first_name, employees.last_name, employees.employee_number
+      `SELECT assignments.*, employees.first_name, employees.last_name, employees.employee_number, sites.name AS site_name
        FROM assignments
        LEFT JOIN employees ON employees.id = assignments.subject_id AND employees.company_id = assignments.company_id
+       LEFT JOIN sites ON sites.id = assignments.site_id AND sites.company_id = assignments.company_id
        WHERE assignments.company_id = ? AND assignments.id = ?`,
     )
     .bind(companyId, assignmentId)
@@ -60,6 +63,7 @@ export async function createAssignment(db, {
   title,
   reference = "",
   subjectId = null,
+  siteId = null,
   actorUserId = null,
   type = "job",
 }) {
@@ -72,6 +76,14 @@ export async function createAssignment(db, {
       .first();
     if (!employee) throw httpError("That employee is not in this company.", 404, "employee_missing");
   }
+  let resolvedSiteId = siteId || null;
+  if (resolvedSiteId) {
+    const site = await db
+      .prepare("SELECT id FROM sites WHERE id = ? AND company_id = ? AND status = 'active'")
+      .bind(resolvedSiteId, companyId)
+      .first();
+    if (!site) throw httpError("That site was not found.", 404, "site_missing");
+  }
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const correlationId = crypto.randomUUID();
@@ -79,10 +91,10 @@ export async function createAssignment(db, {
     db
       .prepare(
         `INSERT INTO assignments
-         (id, company_id, subject_id, type, reference, title, status, metadata_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?)`,
+         (id, company_id, subject_id, type, reference, title, status, site_id, metadata_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'open', ?, NULL, ?, ?)`,
       )
-      .bind(id, companyId, subjectId || null, type, String(reference || "").trim() || null, cleaned, now, now),
+      .bind(id, companyId, subjectId || null, type, String(reference || "").trim() || null, cleaned, resolvedSiteId, now, now),
     auditStatement(db, {
       companyId,
       actorUserId,
@@ -92,7 +104,7 @@ export async function createAssignment(db, {
       eventName: "assignment.created",
       method: "admin-session",
       correlationId,
-      payload: { title: cleaned, reference: String(reference || "").trim() || null },
+      payload: { title: cleaned, reference: String(reference || "").trim() || null, siteId: resolvedSiteId },
       createdAt: now,
     }),
   ]);

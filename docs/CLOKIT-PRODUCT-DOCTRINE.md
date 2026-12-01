@@ -315,6 +315,7 @@ Technician completes a customer installation:
 | 2026-12-01 | Phase 5 authorised and started: sites/zones, visitor QR access, permission engine, asset custody |
 | 2026-12-01 | Phase 6 authorised and started: industry starter packs (roles, zones, draft jobs, assets, payroll defaults) |
 | 2026-12-01 | Phase 7 authorised and started: station site linkage, site-filtered attendance API/reports, outbound signed webhooks |
+| 2026-12-01 | Phase 7 follow-on: assignment site_id, rotatable company API keys, billing receipt panel (email resend; no upload portal) |
 
 ---
 

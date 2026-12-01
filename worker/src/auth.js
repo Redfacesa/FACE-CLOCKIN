@@ -71,12 +71,28 @@ export function clearAllCookies() {
   return [clearCookie(), clearAdminCookie()];
 }
 
+/** Legacy forever token (still accepted). Prefer issueCompanyApiKey for rotatable keys. */
 export async function companyApiToken(secret, companyId) {
   return `${companyId}.${await hmac(secret, `api:${companyId}`)}`;
 }
 
-export async function readApiCompany(secret, header) {
-  const token = String(header || "").replace(/^Bearer\s+/i, "");
+export async function readApiCompany(db, secret, header) {
+  const token = String(header || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token) return null;
+
+  if (token.startsWith("ck_")) {
+    if (!db) return null;
+    const hash = await sha256Hex(token);
+    const row = await db
+      .prepare(
+        `SELECT company_id FROM company_api_keys
+         WHERE token_hash = ? AND status = 'active'`,
+      )
+      .bind(hash)
+      .first();
+    return row?.company_id || null;
+  }
+
   const split = token.lastIndexOf(".");
   if (split <= 0) return null;
   const companyId = token.slice(0, split);
@@ -86,6 +102,63 @@ export async function readApiCompany(secret, header) {
   let difference = 0;
   for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ signature.charCodeAt(index);
   return difference === 0 ? companyId : null;
+}
+
+export async function listCompanyApiKeys(db, companyId) {
+  const rows = await db
+    .prepare(
+      `SELECT id, label, prefix, status, created_at, revoked_at
+       FROM company_api_keys
+       WHERE company_id = ?
+       ORDER BY created_at DESC`,
+    )
+    .bind(companyId)
+    .all();
+  return rows.results ?? [];
+}
+
+export async function issueCompanyApiKey(db, companyId, label = "Integration") {
+  const id = crypto.randomUUID();
+  const secret = randomHex(24);
+  const token = `ck_${id.replaceAll("-", "")}.${secret}`;
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO company_api_keys
+       (id, company_id, label, prefix, token_hash, status, created_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, 'active', ?, NULL)`,
+    )
+    .bind(id, companyId, String(label || "Integration").trim().slice(0, 80) || "Integration", token.slice(0, 12), await sha256Hex(token), now)
+    .run();
+  return { id, token, prefix: token.slice(0, 12), label: String(label || "Integration").trim().slice(0, 80) || "Integration" };
+}
+
+export async function revokeCompanyApiKey(db, companyId, keyId) {
+  const row = await db
+    .prepare("SELECT id FROM company_api_keys WHERE id = ? AND company_id = ? AND status = 'active'")
+    .bind(keyId, companyId)
+    .first();
+  if (!row) {
+    const error = new Error("That API key was not found.");
+    error.status = 404;
+    error.code = "api_key_missing";
+    throw error;
+  }
+  await db
+    .prepare("UPDATE company_api_keys SET status = 'revoked', revoked_at = ? WHERE id = ? AND company_id = ?")
+    .bind(new Date().toISOString(), keyId, companyId)
+    .run();
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomHex(bytes) {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return [...buf].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function hmac(secret, value) {

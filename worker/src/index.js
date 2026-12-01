@@ -1,6 +1,21 @@
 import { adminGate, holdPage, landingPage, reviewPage, signupPage } from "./site.js";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
-import { adminCookie, can, clearAllCookies, clearAdminCookie, companyApiToken, openToken, readAdminSession, readApiCompany, readSession, sessionCookie, signSession } from "./auth.js";
+import {
+  adminCookie,
+  can,
+  clearAllCookies,
+  clearAdminCookie,
+  companyApiToken,
+  issueCompanyApiKey,
+  listCompanyApiKeys,
+  openToken,
+  readAdminSession,
+  readApiCompany,
+  readSession,
+  revokeCompanyApiKey,
+  sessionCookie,
+  signSession,
+} from "./auth.js";
 import { METHODS, zonedNow, publicEmployee } from "./clock.js";
 import { issueFaceTicket, randomToken } from "./crypto.js";
 import {
@@ -805,6 +820,8 @@ async function dashboard(request, env, url, ctx) {
     guard("jobs");
     const listed = await listEmployees(env.DB, user.company_id, 0);
     const people = listed.employees ?? [];
+    const sites = await listSites(env.DB, user.company_id);
+    const siteId = url.searchParams.get("siteId") || "";
     if (path === "/app/jobs" && request.method === "POST") {
       try {
         const form = Object.fromEntries(await request.formData());
@@ -813,16 +830,30 @@ async function dashboard(request, env, url, ctx) {
           title: form.title,
           reference: form.reference,
           subjectId: form.subjectId || null,
+          siteId: form.siteId || null,
           actorUserId: user.id,
         });
         return redirect(`/app/jobs/${job.id}`);
       } catch (error) {
         if (!error.status) throw error;
-        return html(jobsPage({ user, jobs: await listAssignments(env.DB, user.company_id), employees: people, error: error.message }), error.status);
+        return html(jobsPage({
+          user,
+          jobs: await listAssignments(env.DB, user.company_id, { siteId: siteId || undefined }),
+          employees: people,
+          sites,
+          siteId,
+          error: error.message,
+        }), error.status);
       }
     }
     if (path === "/app/jobs") {
-      return html(jobsPage({ user, jobs: await listAssignments(env.DB, user.company_id), employees: people }));
+      return html(jobsPage({
+        user,
+        jobs: await listAssignments(env.DB, user.company_id, { siteId: siteId || undefined }),
+        employees: people,
+        sites,
+        siteId,
+      }));
     }
     const jobMatch = path.match(/^\/app\/jobs\/([^/]+)(?:\/(assign|start|evidence|request-approval|approve))?$/);
     if (!jobMatch) throw httpError("That job page was not found.", 404, "not_found");
@@ -980,11 +1011,27 @@ async function dashboard(request, env, url, ctx) {
     guard("billing");
     return paystackCheckout(env, user, await request.formData(), url.origin);
   }
+  if (path === "/app/billing/resend-receipt" && request.method === "POST") {
+    guard("billing");
+    if (!user.paid_at) throw httpError("Setup is not paid yet.", 400, "setup_unpaid");
+    const to = user.email || user.contact_email;
+    if (!to) throw httpError("No owner email on this account.", 400, "missing_email");
+    await sendPaymentReceivedEmail(env, {
+      to,
+      companyName: user.company_name,
+      amountLabel: setupProductLabel(),
+      reference: user.payment_reference || "setup",
+    });
+    return redirect("/app/billing?receipt=1");
+  }
   if (path === "/app/billing" || path === "/app/subscription") {
     guard("billing");
-    const notice = await confirmPaystackReturn(env, user, url);
+    const notice = url.searchParams.get("receipt") === "1"
+      ? "Receipt email resent."
+      : await confirmPaystackReturn(env, user, url);
     const listed = await listEmployees(env.DB, user.company_id, 0);
-    return html(billingPage({ user, subscription: await subscriptionFor(env.DB, user.company_id), used: listed.total, notice }));
+    const fresh = await currentUser(env.DB, await readSession(request, env.SESSION_SECRET));
+    return html(billingPage({ user: fresh || user, subscription: await subscriptionFor(env.DB, user.company_id), used: listed.total, notice }));
   }
   if (path === "/app/settings" || path === "/app/team") {
     guard("settings");
@@ -1011,6 +1058,31 @@ async function dashboard(request, env, url, ctx) {
         notice: `${result.pack.label} template applied.`,
         templateSummary: result.summary,
       }));
+    } catch (error) {
+      if (!error.status) throw error;
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
+    }
+  }
+  if (path === "/app/settings/api-keys" && request.method === "POST") {
+    guard("settings");
+    try {
+      const form = Object.fromEntries(await request.formData());
+      const issued = await issueCompanyApiKey(env.DB, user.company_id, form.label || "Integration");
+      return html(await settingsView(env, request, user, {
+        notice: "API key issued. Copy it now — it is shown once.",
+        issuedApiKey: issued.token,
+      }));
+    } catch (error) {
+      if (!error.status) throw error;
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
+    }
+  }
+  if (path === "/app/settings/api-keys/revoke" && request.method === "POST") {
+    guard("settings");
+    try {
+      const form = await request.formData();
+      await revokeCompanyApiKey(env.DB, user.company_id, String(form.get("keyId") || ""));
+      return redirect("/app/settings");
     } catch (error) {
       if (!error.status) throw error;
       return html(await settingsView(env, request, user, { error: error.message }), error.status);
@@ -1246,7 +1318,7 @@ async function phone(request, env, url, ctx) {
 }
 
 async function apiAttendance(request, env, url) {
-  const companyId = await readApiCompany(env.SESSION_SECRET, request.headers.get("authorization"));
+  const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
   if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
   const company = await env.DB.prepare("SELECT name, timezone FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
   if (!company) throw httpError("That company is not active.", 404, "company_missing");
@@ -1275,7 +1347,7 @@ async function apiAttendance(request, env, url) {
 }
 
 async function apiSites(request, env) {
-  const companyId = await readApiCompany(env.SESSION_SECRET, request.headers.get("authorization"));
+  const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
   if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
   const company = await env.DB.prepare("SELECT name FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
   if (!company) throw httpError("That company is not active.", 404, "company_missing");
@@ -1288,15 +1360,23 @@ async function apiSites(request, env) {
 
 async function settingsView(env, request, user, extras = {}) {
   let webhooks = [];
+  let apiKeys = [];
   try {
     webhooks = await listWebhooks(env.DB, user.company_id);
   } catch (error) {
     console.log(JSON.stringify({ event: "webhook_settings_list_failed", error: String(error?.message || error) }));
   }
+  try {
+    apiKeys = await listCompanyApiKeys(env.DB, user.company_id);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "api_keys_list_failed", error: String(error?.message || error) }));
+  }
   return settingsPage({
     user: extras.user || (await currentUser(env.DB, await readSession(request, env.SESSION_SECRET))) || user,
     team: await listTeam(env.DB, user.company_id),
     apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
+    apiKeys,
+    issuedApiKey: extras.issuedApiKey || "",
     webhooks,
     webhookEvents: supportedWebhookEvents(),
     notice: extras.notice || "",

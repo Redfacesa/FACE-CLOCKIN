@@ -446,28 +446,33 @@ export function leavePage({ user, leave, employees, error = "" }) {
     </form>`);
 }
 
-export function jobsPage({ user, jobs = [], employees = [], notice = "", error = "" }) {
+export function jobsPage({ user, jobs = [], employees = [], sites = [], siteId = "", notice = "", error = "" }) {
   const options = employees.map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
+  const siteOptions = sites.map((site) => `<option value="${escapeHtml(site.id)}">${escapeHtml(site.name)}</option>`).join("");
+  const filterOptions = [`<option value="">All sites</option>`, ...sites.map((site) => `<option value="${escapeHtml(site.id)}" ${siteId === site.id ? "selected" : ""}>${escapeHtml(site.name)}</option>`)].join("");
   return app(user, "Jobs", `
-    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Jobs</h1><p class="muted">Assignment → Action → Evidence → Approval → Outcome. Draft rows from an industry template stay unassigned until you open them. Ordinary clock-ins still work without a job.</p></div></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Jobs</h1><p class="muted">Assignment → Action → Evidence → Approval → Outcome. Jobs can belong to a site for multi-site reporting. Ordinary clock-ins still work without a job.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
+    <form method="get" action="/app/jobs" class="row"><label>Site<select name="siteId" onchange="this.form.submit()">${filterOptions}</select></label><noscript><button class="button quiet" type="submit">Filter</button></noscript></form>
     <section class="card">
       <h2>Create a job</h2>
       <form method="post" action="/app/jobs">
         <label>Title<input name="title" required placeholder="Install access point at site A"></label>
         <label>Reference<input name="reference" placeholder="JOB-104"></label>
+        <label>Site<select name="siteId"><option value="">No site</option>${siteOptions}</select></label>
         <label>Assign employee<select name="subjectId"><option value="">Unassigned</option>${options}</select></label>
         <button class="button" type="submit">Open job</button>
       </form>
     </section>
-    <table class="card"><thead><tr><th>Job</th><th>Employee</th><th>Status</th><th></th></tr></thead>
+    <table class="card"><thead><tr><th>Job</th><th>Site</th><th>Employee</th><th>Status</th><th></th></tr></thead>
     <tbody>${jobs.map((job) => `<tr>
       <td>${escapeHtml(job.title)}${job.reference ? `<br><small class="muted">${escapeHtml(job.reference)}</small>` : ""}</td>
+      <td>${escapeHtml(job.site_name || "—")}</td>
       <td>${job.first_name ? escapeHtml(`${job.first_name} ${job.last_name}`) : "Unassigned"}</td>
       <td>${escapeHtml(job.status)}</td>
       <td><a class="button quiet" href="/app/jobs/${escapeHtml(job.id)}">Open</a></td>
-    </tr>`).join("") || "<tr><td colspan='4'>No jobs yet.</td></tr>"}</tbody></table>`);
+    </tr>`).join("") || "<tr><td colspan='5'>No jobs yet.</td></tr>"}</tbody></table>`);
 }
 
 export function jobDetailPage({ user, job, trail, employees = [], notice = "", error = "" }) {
@@ -475,11 +480,11 @@ export function jobDetailPage({ user, job, trail, employees = [], notice = "", e
   const options = employees.map((row) => `<option value="${escapeHtml(row.id)}" ${job.subject_id === row.id ? "selected" : ""}>${escapeHtml(row.first_name)} ${escapeHtml(row.last_name)}</option>`).join("");
   const canEdit = !["completed", "cancelled"].includes(job.status);
   return app(user, job.title, `
-    <header class="head"><div><p class="eyebrow">${job.status === "draft" ? "Template draft" : "Job record"}</p><h1>${escapeHtml(job.title)}</h1><p class="muted">${job.reference ? escapeHtml(job.reference) + " · " : ""}Status ${escapeHtml(job.status)} · ${escapeHtml(name)}</p></div>
+    <header class="head"><div><p class="eyebrow">${job.status === "draft" ? "Template draft" : "Job record"}</p><h1>${escapeHtml(job.title)}</h1><p class="muted">${job.reference ? escapeHtml(job.reference) + " · " : ""}${job.site_name ? escapeHtml(job.site_name) + " · " : ""}Status ${escapeHtml(job.status)} · ${escapeHtml(name)}</p></div>
       <p class="row"><a class="button quiet" href="/app/jobs">All jobs</a></p></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-    <section class="stats">${stat("Status", job.status)}${stat("Employee", name)}${stat("Actions", trail.actions.length)}${stat("Evidence", trail.evidence.length)}${stat("Approvals", trail.approvals.length)}</section>
+    <section class="stats">${stat("Status", job.status)}${stat("Site", job.site_name || "—")}${stat("Employee", name)}${stat("Actions", trail.actions.length)}${stat("Evidence", trail.evidence.length)}</section>
     ${canEdit && !job.subject_id ? `<section class="card"><h2>Assign employee</h2><p class="muted">${job.status === "draft" ? "Assigning opens this industry template draft as a live job." : ""}</p><form method="post" action="/app/jobs/${escapeHtml(job.id)}/assign"><label>Employee<select name="subjectId" required>${options}</select></label><button class="button" type="submit">Assign</button></form></section>` : ""}
     ${canEdit && job.subject_id && (job.status === "open" || job.status === "draft") ? `<form method="post" action="/app/jobs/${escapeHtml(job.id)}/start"><button class="button" type="submit">Start job</button></form>` : ""}
     ${canEdit ? `<section class="split">
@@ -548,10 +553,18 @@ export function billingPage({ user, subscription, used, notice = "" }) {
   const paid = Boolean(user.paid_at);
   const product = (kind, title, amount, detail) => `<article class="card"><h2>${title}</h2><p class="muted">${detail}</p><p><strong>${amount}</strong></p><form method="post" action="/app/billing/checkout"><input type="hidden" name="kind" value="${kind}"><button class="button" type="submit">Pay with Paystack</button></form></article>`;
   const includes = `<ul>${PACKAGE_INCLUDES.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
+  const paidAt = user.paid_at ? String(user.paid_at).slice(0, 19).replace("T", " ") : "";
   return app(user, "Billing", `
     <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>Billing</h1><p class="muted">Pay setup → Red Face approves → access opens. Setup ${setupProductLabel()} unlocks review. Maintenance ${subscriptionProductLabel()} keeps NFC cards, business cards, Google review, QR clock-in, and monthly reports running. Red Face accounts stay complimentary.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     <section class="stats">${stat("Setup", paid ? "Paid" : "Due")}${stat("Plan", subscribed ? "Business" : "Pending")}${stat("Employee limit", String(limit))}${stat("Active employees", used)}${stat("Maintenance", subscribed ? subscriptionProductLabel() : "Not active")}</section>
+    ${paid ? `<section class="card">
+      <p class="eyebrow">Setup receipt</p>
+      <h2>Payment recorded</h2>
+      <p class="muted">Amount ${escapeHtml(setupProductLabel())}. Paid ${escapeHtml(paidAt || "—")}. Reference <span class="mono">${escapeHtml(user.payment_reference || "—")}</span>.</p>
+      <p class="muted">The email receipt is the record. You do not need to upload anything for Red Face unlock.</p>
+      <form method="post" action="/app/billing/resend-receipt"><button class="button quiet" type="submit">Resend receipt email</button></form>
+    </section>` : ""}
     <section class="card"><p class="eyebrow">Package includes</p>${includes}</section>
     <section class="stations">
       ${paid ? "" : product("setup", "Business setup", setupProductLabel(), "One-time Paystack charge. Required before Red Face unlocks the workspace and package delivery.")}
@@ -565,6 +578,8 @@ export function settingsPage({
   user,
   team,
   apiToken = "",
+  apiKeys = [],
+  issuedApiKey = "",
   notice = "",
   error = "",
   templateSummary = null,
@@ -604,7 +619,21 @@ export function settingsPage({
     </section>` : ""}
     <h2>Connect an external system</h2>
     <section class="card">
-      <p class="muted">Send this token as Authorization: Bearer. Reads this company only.</p>
+      <p class="muted">Send a Bearer token. Prefer rotatable keys below. Legacy company token still works.</p>
+      ${issuedApiKey ? `<p class="muted">New API key (shown once):</p><p class="mono">${escapeHtml(issuedApiKey)}</p>` : ""}
+      <form method="post" action="/app/settings/api-keys" class="row">
+        <label>Label<input name="label" value="Integration" required></label>
+        <button class="button" type="submit">Issue API key</button>
+      </form>
+      <table><thead><tr><th>Label</th><th>Prefix</th><th>Status</th><th>Created</th><th></th></tr></thead>
+      <tbody>${apiKeys.map((key) => `<tr>
+        <td>${escapeHtml(key.label || "Integration")}</td>
+        <td class="mono">${escapeHtml(key.prefix)}…</td>
+        <td>${escapeHtml(key.status)}</td>
+        <td>${escapeHtml(String(key.created_at || "").slice(0, 16).replace("T", " "))}</td>
+        <td>${key.status === "active" ? `<form method="post" action="/app/settings/api-keys/revoke"><input type="hidden" name="keyId" value="${escapeHtml(key.id)}"><button class="button quiet" type="submit">Revoke</button></form>` : ""}</td>
+      </tr>`).join("") || "<tr><td colspan='5'>No rotatable keys yet.</td></tr>"}</tbody></table>
+      <p class="muted">Legacy token:</p>
       <p class="mono">${escapeHtml(apiToken)}</p>
       <p class="mono">GET /api/v1/sites</p>
       <p class="mono">GET /api/v1/attendance?month=2026-11</p>
