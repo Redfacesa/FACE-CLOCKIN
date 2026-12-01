@@ -295,6 +295,7 @@ Technician completes a customer installation:
 | 5 | Permissions, access, visitors, asset custody |
 | 6 | Industry templates |
 | 7 | External integrations and multi-site enterprise deployments |
+| 8 | Workforce Trust Ops: visible append-only audit, opt-in ops alerts, POPIA consent / retention / erasure |
 
 ---
 
@@ -316,6 +317,8 @@ Technician completes a customer installation:
 | 2026-12-01 | Phase 6 authorised and started: industry starter packs (roles, zones, draft jobs, assets, payroll defaults) |
 | 2026-12-01 | Phase 7 authorised and started: station site linkage, site-filtered attendance API/reports, outbound signed webhooks |
 | 2026-12-01 | Phase 7 follow-on: assignment site_id, rotatable company API keys, billing receipt panel (email resend; no upload portal) |
+| 2026-12-01 | UX hardening: shift start/end + roster pickers, branded PDF parity, landing how-it-works, privacy/capacity docs, mobile app shell |
+| 2026-12-01 | Phase 8 authorised and started: Audit trail UI + corrective events, opt-in clock/late/approval mail alerts, face consent withdraw + erasure + retention settings |
 
 ---
 

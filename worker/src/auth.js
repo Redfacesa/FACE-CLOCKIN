@@ -1,6 +1,6 @@
 const COOKIE = "rf_session";
 
-const MANAGER = new Set(["overview", "employees", "stations", "credentials", "face", "attendance", "shifts", "leave", "jobs", "zones", "visitors", "assets", "reports"]);
+const MANAGER = new Set(["overview", "employees", "stations", "credentials", "face", "attendance", "shifts", "leave", "jobs", "zones", "visitors", "assets", "reports", "audit"]);
 
 export function can(role, action) {
   if (role === "owner") return true;

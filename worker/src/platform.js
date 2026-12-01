@@ -21,7 +21,11 @@ export async function currentUser(db, session) {
               companies.name AS company_name, companies.timezone, companies.default_start, companies.address, companies.contact_phone,
               companies.contact_email, companies.status AS company_status, companies.review_note, companies.business_type,
               companies.industry, companies.industry_template, companies.industry_template_applied_at,
-              companies.paid_at, companies.payment_reference
+              companies.paid_at, companies.payment_reference,
+              COALESCE(companies.notify_clock, 0) AS notify_clock,
+              COALESCE(companies.notify_late, 1) AS notify_late,
+              COALESCE(companies.notify_approval, 1) AS notify_approval,
+              COALESCE(companies.biometric_retention_days, 365) AS biometric_retention_days
        FROM company_users
        JOIN companies ON companies.id = company_users.company_id
        WHERE company_users.id = ? AND company_users.company_id = ?
@@ -415,6 +419,82 @@ export async function deleteFace(db, companyId, employeeId) {
   ]);
 }
 
+/** Withdraw face consent and deactivate templates. Attendance history stays append-only. */
+export async function withdrawFaceConsent(db, companyId, employeeId, actorUserId = null) {
+  const employee = await employeeInCompany(db, companyId, employeeId);
+  if (!employee) throw httpError("That employee is not in this company.", 404, "employee_missing");
+  const now = new Date().toISOString();
+  const { auditStatement } = await import("./audit.js");
+  await db.batch([
+    db.prepare("UPDATE face_templates SET status = 'deleted' WHERE company_id = ? AND employee_id = ? AND status = 'active'").bind(companyId, employeeId),
+    db.prepare("UPDATE consents SET withdrawn_at = ? WHERE company_id = ? AND employee_id = ? AND purpose = 'attendance-face' AND withdrawn_at IS NULL").bind(now, companyId, employeeId),
+    auditStatement(db, {
+      companyId,
+      actorUserId,
+      subjectId: employeeId,
+      entityType: "consent",
+      entityId: employeeId,
+      eventName: "consent.withdrawn",
+      method: "admin-session",
+      payload: { purpose: "attendance-face" },
+      createdAt: now,
+    }),
+  ]);
+  return employee;
+}
+
+/**
+ * POPIA-style erasure: deactivate identity credentials/templates and scrub contact fields.
+ * Historical attendance / audit rows remain (append-only); subject is marked erased.
+ */
+export async function completeErasure(db, companyId, employeeId, { reason = "", actorUserId = null } = {}) {
+  const employee = await employeeInCompany(db, companyId, employeeId);
+  if (!employee) throw httpError("That employee is not in this company.", 404, "employee_missing");
+  const now = new Date().toISOString();
+  const requestId = crypto.randomUUID();
+  const { auditStatement } = await import("./audit.js");
+  await db.batch([
+    db.prepare(
+      `INSERT INTO erasure_requests (id, company_id, employee_id, requested_by, reason, status, completed_at, created_at)
+       VALUES (?, ?, ?, ?, ?, 'completed', ?, ?)`,
+    ).bind(requestId, companyId, employeeId, actorUserId, String(reason || "").trim().slice(0, 500) || null, now, now),
+    db.prepare("UPDATE face_templates SET status = 'deleted' WHERE company_id = ? AND employee_id = ? AND status = 'active'").bind(companyId, employeeId),
+    db.prepare("UPDATE consents SET withdrawn_at = ? WHERE company_id = ? AND employee_id = ? AND withdrawn_at IS NULL").bind(now, companyId, employeeId),
+    db.prepare("UPDATE credentials SET status = 'revoked' WHERE company_id = ? AND employee_id = ? AND status = 'active'").bind(companyId, employeeId),
+    db.prepare(
+      `UPDATE employees SET status = 'erased', first_name = 'Erased', last_name = 'Subject', email = NULL, phone = NULL,
+       pin_hash = NULL, nfc_hash = NULL, nfc_lookup = NULL WHERE id = ? AND company_id = ?`,
+    ).bind(employeeId, companyId),
+    auditStatement(db, {
+      companyId,
+      actorUserId,
+      subjectId: employeeId,
+      entityType: "employee",
+      entityId: employeeId,
+      eventName: "erasure.recorded",
+      method: "admin-session",
+      payload: { requestId, reason: String(reason || "").trim().slice(0, 500) || null },
+      createdAt: now,
+    }),
+  ]);
+  return { requestId, employeeId };
+}
+
+export async function saveTrustSettings(db, companyId, input) {
+  const notifyClock = input.notifyClock === "on" || input.notifyClock === "1" ? 1 : 0;
+  const notifyLate = input.notifyLate === "on" || input.notifyLate === "1" ? 1 : 0;
+  const notifyApproval = input.notifyApproval === "on" || input.notifyApproval === "1" ? 1 : 0;
+  const retention = Math.min(Math.max(Number(input.biometricRetentionDays) || 365, 30), 3650);
+  await db
+    .prepare(
+      `UPDATE companies SET notify_clock = ?, notify_late = ?, notify_approval = ?, biometric_retention_days = ?
+       WHERE id = ?`,
+    )
+    .bind(notifyClock, notifyLate, notifyApproval, retention, companyId)
+    .run();
+  return { notifyClock, notifyLate, notifyApproval, biometricRetentionDays: retention };
+}
+
 export async function employeeHasFace(db, companyId, employeeId) {
   const row = await db.prepare("SELECT id FROM face_templates WHERE company_id = ? AND employee_id = ? AND status = 'active'").bind(companyId, employeeId).first();
   return Boolean(row);
@@ -790,6 +870,78 @@ export async function saveCompany(db, companyId, input) {
   if (!/^\d{2}:\d{2}$/.test(start)) throw httpError("Enter the start time as HH:MM.", 400, "time_invalid");
   const timezone = input.timezone?.trim() || "Africa/Johannesburg";
   await db.prepare("UPDATE companies SET name = ?, address = ?, contact_phone = ?, timezone = ?, default_start = ? WHERE id = ?").bind(name, blank(input.address), blank(input.phone), timezone, start, companyId).run();
+}
+
+export async function listShifts(db, companyId) {
+  const rows = await db
+    .prepare(
+      `SELECT shifts.*, employees.first_name, employees.last_name, employees.employee_number
+       FROM shifts
+       JOIN employees ON employees.id = shifts.employee_id AND employees.company_id = shifts.company_id
+       WHERE shifts.company_id = ?
+       ORDER BY shifts.day_of_week, shifts.start_time, employees.first_name`,
+    )
+    .bind(companyId)
+    .all();
+  return rows.results ?? [];
+}
+
+export async function createShift(db, companyId, input) {
+  const employeeId = String(input.employeeId || "").trim();
+  const employee = await employeeInCompany(db, companyId, employeeId);
+  if (!employee) throw httpError("That employee is not in this company.", 404, "employee_missing");
+  const dayOfWeek = Number(input.dayOfWeek);
+  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
+    throw httpError("Choose a weekday.", 400, "day_invalid");
+  }
+  const startTime = String(input.startTime || "").trim();
+  const endTime = String(input.endTime || "").trim();
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) {
+    throw httpError("Pick a start and end time.", 400, "time_invalid");
+  }
+  if (startTime >= endTime) throw httpError("End time must be after start time.", 400, "time_order");
+  const effectiveFrom = String(input.effectiveFrom || "").trim() || new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) throw httpError("Pick an effective date.", 400, "date_invalid");
+  const id = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO shifts (id, company_id, employee_id, day_of_week, start_time, end_time, effective_from)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, companyId, employeeId, dayOfWeek, startTime, endTime, effectiveFrom)
+    .run();
+  return id;
+}
+
+export async function deleteShift(db, companyId, shiftId) {
+  const row = await db.prepare("SELECT id FROM shifts WHERE id = ? AND company_id = ?").bind(shiftId, companyId).first();
+  if (!row) throw httpError("That shift was not found.", 404, "shift_missing");
+  await db.prepare("DELETE FROM shifts WHERE id = ? AND company_id = ?").bind(shiftId, companyId).run();
+}
+
+export async function saveCompanyHours(db, companyId, { defaultStart, defaultEnd }) {
+  const start = String(defaultStart || "").trim();
+  const end = String(defaultEnd || "").trim();
+  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) {
+    throw httpError("Pick company start and end times.", 400, "time_invalid");
+  }
+  if (start >= end) throw httpError("Company end time must be after start time.", 400, "time_order");
+  await db.prepare("UPDATE companies SET default_start = ? WHERE id = ?").bind(start, companyId).run();
+  const policy = await payPolicy(db, companyId);
+  const days = policy.workDays?.length ? policy.workDays : [1, 2, 3, 4, 5];
+  const form = {
+    dayStart: start,
+    dayEnd: end,
+    weeklyHours: String((policy.weeklyMinutes || 2400) / 60),
+    lunchAllowanceMinutes: String(policy.lunchAllowanceMinutes ?? 60),
+    lateGraceMinutes: String(policy.lateGraceMinutes ?? 5),
+    overtimeMultiplier: String(policy.overtimeMultiplier ?? 1.5),
+    deductLate: policy.deductLate ? "on" : "",
+    deductExtraBreak: policy.deductExtraBreak ? "on" : "",
+    deductAbsence: policy.deductAbsence ? "on" : "",
+  };
+  for (const day of days) form[`day${day}`] = "on";
+  await savePayPolicy(db, companyId, form);
 }
 
 export async function updateStation(db, companyId, stationId, input) {

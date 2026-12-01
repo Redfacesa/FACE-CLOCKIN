@@ -121,6 +121,9 @@ const landingStyle = `
   .flow article:last-child { border-right:0; padding-right:0; }
   .flow span { display:block; color:var(--red); letter-spacing:.16em; font-size:11px; margin-bottom:10px; }
   .flow strong { display:block; font-size:22px; letter-spacing:-.03em; font-weight:560; }
+  .flow.steps p { margin:10px 0 0; color:var(--muted); font-size:14px; line-height:1.45; max-width:28ch; }
+  .privacy-note { margin:28px 0 0; color:var(--muted); font-size:14px; max-width:54ch; }
+  .privacy-note a { color:#fff; text-decoration:underline; text-underline-offset:3px; }
   .price { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; }
   .price article { border:1px solid var(--line); border-radius:28px; padding:28px; background:rgba(255,255,255,.03); }
   .price article.featured { border-color:rgba(255,42,58,.5); box-shadow:0 0 48px rgba(255,42,58,.14); }
@@ -138,20 +141,84 @@ const landingStyle = `
   @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-14px); } }
   @keyframes pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
   @media (max-width:860px) {
+    .top { padding-top:calc(14px + env(safe-area-inset-top, 0px)); }
     .top, .hero-copy, .strip, .section, .close, .foot { padding-left:18px; padding-right:18px; }
     .hero-plane svg { right:-18vw; top:4vh; width:110vw; opacity:.55; }
     .hero-copy { padding-top:28vh; padding-bottom:10vh; }
     .flow, .price { grid-template-columns:1fr; }
     .flow article { border-right:0; border-bottom:1px solid var(--line); padding:18px 0; }
+    .flow.steps p { max-width:none; }
     .actions .btn { width:100%; text-align:center; }
+    .nav .btn.quiet:first-child { display:none; }
   }
 `;
 
-export function landingPage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${BRAND.product}</title><style>${landingStyle}</style></head><body>
+export function privacyPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><title>Privacy &amp; capacity · ${BRAND.product}</title><style>${landingStyle}
+    .doc { max-width:720px; margin:0 auto; padding:120px 5vw 80px; }
+    .doc h1 { margin:0 0 12px; font-size:clamp(32px, 5vw, 48px); letter-spacing:-.04em; }
+    .doc h2 { margin:36px 0 10px; font-size:22px; letter-spacing:-.02em; }
+    .doc p, .doc li { color:var(--muted); font-size:16px; line-height:1.55; }
+    .doc ul { padding-left:1.2em; }
+    .doc .print { margin-top:28px; }
+    @media print {
+      .top, .print, .foot { display:none !important; }
+      body { background:#fff; color:#111; }
+      .doc { padding:24px; } .doc p, .doc li { color:#333; }
+    }
+  </style></head><body>
     <header class="top">
       <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="42" alt="${BRAND.product}"></a>
-      <nav class="nav"><a class="btn quiet" href="/login">Login</a><a class="btn" href="/signup">Register</a></nav>
+      <nav class="nav"><a class="btn quiet" href="/">Home</a><a class="btn" href="/signup">Register</a></nav>
+    </header>
+    <main class="doc">
+      <p class="eyebrow" style="color:var(--red);letter-spacing:.16em;text-transform:uppercase;font-size:12px;margin:0 0 10px;">Documentation</p>
+      <h1>Privacy, biometrics &amp; scale</h1>
+      <p>Clok It is an identity-powered proof-of-action platform by ${BRAND.company}. This page is the customer-facing record of how faces, capacity, and audit work. Print it or save as PDF from your browser.</p>
+      <p class="print"><button class="btn" type="button" onclick="window.print()">Print / Save PDF</button></p>
+
+      <h2>1. How clocking works</h2>
+      <ul>
+        <li><strong style="color:#fff">Enroll</strong> — company admins add people, issue NFC/QR/PIN, and may enroll a face after consent.</li>
+        <li><strong style="color:#fff">Station</strong> — a tablet or kiosk on site accepts face, NFC, QR, or PIN.</li>
+        <li><strong style="color:#fff">Action</strong> — clock in/out, visitor zone entry, job evidence, or asset handover writes an append-only record.</li>
+        <li><strong style="color:#fff">Report</strong> — hours and estimated net per person export as branded HTML or PDF.</li>
+      </ul>
+
+      <h2>2. We do not keep a shared face gallery</h2>
+      <p>Face matching uses protected biometric templates (mathematical descriptors), not a long-term public photo album. Templates stay isolated to your company tenant. There is no cross-company biometric search.</p>
+      <p>Under POPIA, biometric templates are still sensitive special personal information even when the original photograph is not kept as the primary store. Consent is required for face enrollment. Tag, PIN, NFC, and QR remain available as non-biometric paths.</p>
+
+      <h2>3. How many faces can it handle?</h2>
+      <p>Matching uses a tenant-filtered vector index to shortlist candidates, then scores those candidates locally. Practical guidance:</p>
+      <ul>
+        <li><strong style="color:#fff">Hundreds to low thousands of enrolled people per company</strong> is the designed operating range with the current Vectorize shortlist path.</li>
+        <li>In-process classifier benches exist at 100 / 1,000 / 5,000 synthetic templates. That is an engineering gate, not a marketing claim for one million faces.</li>
+        <li><strong style="color:#fff">One million faces in a single shared gallery is not supported</strong> and is not how Clok It is built — each company is isolated, and full database fallback scans do not scale to that size.</li>
+        <li>Product seat plans currently target hundreds of employees per workspace; raise capacity with Red Face when you need a larger enterprise deployment.</li>
+      </ul>
+      <p>Confusion between people is controlled by thresholds and tenant filters: a match must clear a distance gate, and candidates never include another company’s templates.</p>
+
+      <h2>4. Audit, consent &amp; erasure</h2>
+      <p>Sensitive operational history is append-only. In the workspace <strong style="color:#fff">Audit</strong> desk, managers can browse events and add corrective notes that reference a prior row. Historical evidence is not silently rewritten.</p>
+      <ul>
+        <li><strong style="color:#fff">Withdraw face consent</strong> — deactivates biometric templates; NFC, QR, and PIN still work.</li>
+        <li><strong style="color:#fff">Retention</strong> — companies set biometric retention days under Settings → Trust ops.</li>
+        <li><strong style="color:#fff">Erasure</strong> — scrubs identity fields and credentials for a person; attendance and audit rows remain as evidence.</li>
+      </ul>
+
+      <h2>5. Contact</h2>
+      <p>Questions on processing, retention, or deletion: <a href="mailto:${BRAND.supportEmail}">${BRAND.supportEmail}</a> · ${BRAND.company} · ${BRAND.siteName}</p>
+    </main>
+    <p class="foot">© ${BRAND.company}. Licensed software.</p>
+  </body></html>`;
+}
+
+export function landingPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070709"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><title>${BRAND.product}</title><style>${landingStyle}</style></head><body>
+    <header class="top">
+      <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="42" alt="${BRAND.product}"></a>
+      <nav class="nav"><a class="btn quiet" href="/privacy">Privacy</a><a class="btn quiet" href="/login">Login</a><a class="btn" href="/signup">Register</a></nav>
     </header>
     <section class="hero">
       <div class="hero-plane" aria-hidden="true">
@@ -171,7 +238,7 @@ export function landingPage() {
         <p class="hero-mark">CLOK <em>IT</em></p>
         <h1>Proof of who showed up.</h1>
         <p>Face, NFC, QR, or PIN. One identity. One record.</p>
-        <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#pricing">Pricing</a></div>
+        <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#how">How it works</a></div>
       </div>
     </section>
     <div class="strip" aria-hidden="true">
@@ -181,14 +248,15 @@ export function landingPage() {
       <div>Record<strong id="beat-time">--:--</strong></div>
     </div>
     <section class="section" id="how">
-      <h2>Station to report.</h2>
-      <p class="one">Register once. Clock with any method. Hours follow.</p>
-      <div class="flow">
-        <article><span>01</span><strong>Enroll</strong></article>
-        <article><span>02</span><strong>Verify</strong></article>
-        <article><span>03</span><strong>Clock</strong></article>
-        <article><span>04</span><strong>Report</strong></article>
+      <h2>How Clok It works.</h2>
+      <p class="one">Four steps from enrollment to a payroll-ready report. Face is optional high-assurance — NFC, QR, or PIN always remain available.</p>
+      <div class="flow steps">
+        <article><span>01</span><strong>Enroll people</strong><p>Add employees, issue NFC/QR/PIN, and optionally enroll a face template with consent. Visitors get temporary QR passes.</p></article>
+        <article><span>02</span><strong>Open a station</strong><p>Put a tablet on the floor. Link it to a site and zone when you need access control as well as workforce clocking.</p></article>
+        <article><span>03</span><strong>Prove the action</strong><p>Clock in or out with face, NFC, QR, or PIN. Jobs, visitors, and asset handovers write the same identity record.</p></article>
+        <article><span>04</span><strong>Report hours</strong><p>Attendance becomes estimated hours and net pay per person. Export branded HTML or PDF. Nothing rewrites past events silently.</p></article>
       </div>
+      <p class="privacy-note">We store biometric templates for matching inside your company only — not a shared photo gallery, and not searchable across other businesses. <a href="/privacy">Read privacy &amp; capacity</a>.</p>
     </section>
     <section class="section" id="pricing">
       <h2>Setup unlocks it.</h2>

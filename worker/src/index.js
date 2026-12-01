@@ -1,4 +1,4 @@
-import { adminGate, holdPage, landingPage, reviewPage, signupPage } from "./site.js";
+import { adminGate, holdPage, landingPage, privacyPage, reviewPage, signupPage } from "./site.js";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import {
   adminCookie,
@@ -33,6 +33,7 @@ import {
   accessPage,
   assetsPage,
   attendancePage,
+  auditPage,
   billingPage,
   credentialCardPage,
   employeePage,
@@ -53,6 +54,8 @@ import {
   visitorsPage,
   zonesPage,
 } from "./manage.js";
+import { listAuditEvents, recordCorrectiveEvent } from "./audit.js";
+import { scheduleApprovalAlert, scheduleClockAlerts } from "./alerts.js";
 import {
   assetTrail,
   checkoutAsset,
@@ -120,6 +123,12 @@ import {
   listCredentials,
   listEmployees,
   listLeave,
+  listShifts,
+  createShift,
+  deleteShift,
+  saveCompanyHours,
+  saveTrustSettings,
+  payPolicy,
   markEmailVerified,
   markOwnerEmailVerified,
   ownerForCompany,
@@ -132,6 +141,8 @@ import {
   listTeam,
   markCompanySetupPaid,
   recordConsent,
+  withdrawFaceConsent,
+  completeErasure,
   registerCompany,
   reviewCompany,
   saveBusinessDocument,
@@ -182,6 +193,21 @@ async function route(request, env, url, ctx) {
     });
   }
   if (url.pathname === "/") return html(landingPage(), 200, "public, max-age=300");
+  if (url.pathname === "/privacy") return html(privacyPage(), 200, "public, max-age=300");
+  if (url.pathname === "/manifest.webmanifest") {
+    return new Response(JSON.stringify({
+      name: "Clok It",
+      short_name: "Clok It",
+      start_url: "/app",
+      display: "standalone",
+      background_color: "#070709",
+      theme_color: "#070709",
+      icons: [
+        { src: "/assets/mail-mark.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/assets/mail-logo.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      ],
+    }), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  }
   if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return platformReview(request, env, url);
   if (url.pathname === "/signup") return signup(request, env, url);
   if (url.pathname === "/signup/resend" && request.method === "POST") return resendVerification(request, env, url);
@@ -523,6 +549,34 @@ async function dashboard(request, env, url, ctx) {
       console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
     }
     return redirect(`/app/employees/${faceDelete[1]}`);
+  }
+  const consentWithdraw = path.match(/^\/app\/employees\/([^/]+)\/consent\/withdraw$/);
+  if (consentWithdraw && request.method === "POST") {
+    guard("face");
+    await withdrawFaceConsent(env.DB, user.company_id, consentWithdraw[1], user.id);
+    try {
+      const { deleteFaceVectors } = await import("./face-index.js");
+      await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: consentWithdraw[1] });
+    } catch (error) {
+      console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
+    }
+    return redirect(`/app/employees/${consentWithdraw[1]}?withdrawn=1`);
+  }
+  const erasureMatch = path.match(/^\/app\/employees\/([^/]+)\/erasure$/);
+  if (erasureMatch && request.method === "POST") {
+    guard("settings");
+    const form = await request.formData();
+    await completeErasure(env.DB, user.company_id, erasureMatch[1], {
+      reason: String(form.get("reason") || ""),
+      actorUserId: user.id,
+    });
+    try {
+      const { deleteFaceVectors } = await import("./face-index.js");
+      await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: erasureMatch[1] });
+    } catch (error) {
+      console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
+    }
+    return redirect("/app/employees?erased=1");
   }
   const payMatch = path.match(/^\/app\/employees\/([^/]+)\/pay$/);
   if (payMatch && request.method === "POST") {
@@ -885,19 +939,31 @@ async function dashboard(request, env, url, ctx) {
             actorUserId: user.id,
           });
         } else if (action === "request-approval") {
-          await requestApproval(env.DB, {
+          const job = await requestApproval(env.DB, {
             companyId: user.company_id,
             assignmentId,
             actorUserId: user.id,
           });
+          scheduleApprovalAlert(ctx, env, {
+            companyId: user.company_id,
+            assignment: job,
+            stage: "requested",
+          });
         } else if (action === "approve") {
-          await decideApproval(env.DB, {
+          const decision = String(form.get("decision") || "");
+          const job = await decideApproval(env.DB, {
             companyId: user.company_id,
             assignmentId,
-            decision: String(form.get("decision") || ""),
+            decision,
             note: String(form.get("note") || ""),
             actorUserId: user.id,
             method: "admin-session",
+          });
+          scheduleApprovalAlert(ctx, env, {
+            companyId: user.company_id,
+            assignment: job,
+            stage: "decided",
+            decision,
           });
         } else {
           throw httpError("Unknown job action.", 404, "not_found");
@@ -925,13 +991,72 @@ async function dashboard(request, env, url, ctx) {
       employees: people,
     }));
   }
-  if (path === "/app/shifts") {
+  if (path === "/app/shifts" || path.startsWith("/app/shifts/")) {
     guard("shifts");
-    if (request.method === "POST") {
-      await saveCompany(env.DB, user.company_id, { companyName: user.company_name, defaultStart: (await request.formData()).get("defaultStart"), timezone: user.timezone, address: user.address, phone: user.contact_phone });
-      return redirect("/app/shifts");
+    const listedPeople = await listEmployees(env.DB, user.company_id, 0);
+    const people = listedPeople.employees ?? [];
+    const policy = await payPolicy(env.DB, user.company_id);
+    if (path === "/app/shifts/hours" && request.method === "POST") {
+      try {
+        const form = Object.fromEntries(await request.formData());
+        await saveCompanyHours(env.DB, user.company_id, {
+          defaultStart: form.defaultStart,
+          defaultEnd: form.defaultEnd,
+        });
+        return redirect("/app/shifts?saved=1");
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(shiftsPage({
+          user,
+          start: user.default_start || policy.dayStart || "08:00",
+          end: policy.dayEnd || "17:00",
+          shifts: await listShifts(env.DB, user.company_id),
+          employees: people,
+          error: error.message,
+        }), error.status);
+      }
     }
-    return html(shiftsPage({ user, start: user.default_start || "08:00" }));
+    if (path === "/app/shifts/delete" && request.method === "POST") {
+      try {
+        const form = await request.formData();
+        await deleteShift(env.DB, user.company_id, String(form.get("shiftId") || ""));
+        return redirect("/app/shifts");
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(shiftsPage({
+          user,
+          start: user.default_start || policy.dayStart || "08:00",
+          end: policy.dayEnd || "17:00",
+          shifts: await listShifts(env.DB, user.company_id),
+          employees: people,
+          error: error.message,
+        }), error.status);
+      }
+    }
+    if (path === "/app/shifts" && request.method === "POST") {
+      try {
+        await createShift(env.DB, user.company_id, Object.fromEntries(await request.formData()));
+        return redirect("/app/shifts?saved=1");
+      } catch (error) {
+        if (!error.status) throw error;
+        return html(shiftsPage({
+          user,
+          start: user.default_start || policy.dayStart || "08:00",
+          end: policy.dayEnd || "17:00",
+          shifts: await listShifts(env.DB, user.company_id),
+          employees: people,
+          error: error.message,
+        }), error.status);
+      }
+    }
+    return html(shiftsPage({
+      user,
+      start: user.default_start || policy.dayStart || "08:00",
+      end: policy.dayEnd || "17:00",
+      shifts: await listShifts(env.DB, user.company_id),
+      employees: people,
+      notice: url.searchParams.get("saved") === "1" ? "Shift settings saved." : "",
+    }));
   }
   if (path === "/app/leave") {
     guard("leave");
@@ -1043,8 +1168,20 @@ async function dashboard(request, env, url, ctx) {
       ? "Industry template applied."
       : url.searchParams.get("webhook") === "1"
         ? "Webhook saved. Copy the signing secret below."
-        : "";
+        : url.searchParams.get("trust") === "1"
+          ? "Trust settings saved."
+          : "";
     return html(await settingsView(env, request, user, { notice }));
+  }
+  if (path === "/app/settings/trust" && request.method === "POST") {
+    guard("settings");
+    try {
+      await saveTrustSettings(env.DB, user.company_id, Object.fromEntries(await request.formData()));
+      return redirect("/app/settings?trust=1");
+    } catch (error) {
+      if (!error.status) throw error;
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
+    }
   }
   if (path === "/app/settings/industry" && request.method === "POST") {
     guard("settings");
@@ -1062,6 +1199,30 @@ async function dashboard(request, env, url, ctx) {
       if (!error.status) throw error;
       return html(await settingsView(env, request, user, { error: error.message }), error.status);
     }
+  }
+  if (path === "/app/audit" || path.startsWith("/app/audit/")) {
+    guard("audit");
+    if (path === "/app/audit/correct" && request.method === "POST") {
+      try {
+        const form = await request.formData();
+        await recordCorrectiveEvent(env.DB, {
+          companyId: user.company_id,
+          priorEventId: String(form.get("priorEventId") || ""),
+          note: String(form.get("note") || ""),
+          actorUserId: user.id,
+        });
+        return redirect("/app/audit?corrected=1");
+      } catch (error) {
+        if (!error.status) throw error;
+        const events = await listAuditEvents(env.DB, user.company_id, {});
+        return html(auditPage({ user, events, error: error.message }), error.status);
+      }
+    }
+    const q = url.searchParams.get("q") || "";
+    const entityType = url.searchParams.get("entityType") || "";
+    const events = await listAuditEvents(env.DB, user.company_id, { q, entityType });
+    const notice = url.searchParams.get("corrected") === "1" ? "Correction recorded as a new audit event." : "";
+    return html(auditPage({ user, events, q, entityType, notice }));
   }
   if (path === "/app/settings/api-keys" && request.method === "POST") {
     guard("settings");
@@ -1253,6 +1414,15 @@ async function clock(request, env, ctx) {
     work_date: recorded.work_date,
     occurred_at: recorded.occurred_at,
   });
+  scheduleClockAlerts(ctx, env, {
+    companyId: resolved.station.company_id,
+    employee: resolved.employee,
+    eventType: recorded.event_type,
+    method: recorded.method,
+    timeLabel: now.timeLabel,
+    workDate: recorded.work_date,
+    occurredAt: recorded.occurred_at,
+  });
   const hasFace = body.method === "face" || body.faceTicket
     ? true
     : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
@@ -1306,6 +1476,15 @@ async function phone(request, env, url, ctx) {
         event_type: recorded.event_type,
         work_date: recorded.work_date,
         occurred_at: recorded.occurred_at,
+      });
+      scheduleClockAlerts(ctx, env, {
+        companyId: resolved.station.company_id,
+        employee: resolved.employee,
+        eventType: recorded.event_type,
+        method: recorded.method,
+        timeLabel: now.timeLabel,
+        workDate: recorded.work_date,
+        occurredAt: recorded.occurred_at,
       });
       const verb = action === "CLOCK_OUT" ? "Clock-out recorded" : "Clock-in recorded";
       return html(phonePage({ title: verb, body: `${resolved.employee.first_name}, your attendance is recorded. You can put the phone away.` }));

@@ -130,7 +130,7 @@ export function reportCsv(report) {
 
 export function reportHtml({ report, company }) {
   const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
-  const rows = report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}<br><small>${escapeHtml(row.number)}</small></td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}</td><td>${row.absences}</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("");
+  const rows = report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}<br><small>${escapeHtml(row.number)}</small></td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}</td><td>${row.absences}</td><td>${escapeHtml(rands(row.basic))}</td><td>${escapeHtml(rands(row.overtimePay))}</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(company)} ${escapeHtml(report.month)}</title><style>
     :root { --ink:#14110f; --muted:#6b6560; --line:#e8e2db; --red:#ff2a3a; --paper:#fbf8f4; }
     body { margin:0; font-family:"Iowan Old Style",Palatino,"Palatino Linotype",Georgia,serif; color:var(--ink); background:var(--paper); }
@@ -156,7 +156,7 @@ export function reportHtml({ report, company }) {
     <p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. Built from clock events. This is not a wage payment.</p>
     <div class="meta"><div>People<strong>${report.rows.length}</strong></div><div>Hours<strong>${hours.toFixed(1)}</strong></div><div>Status<strong>${escapeHtml(report.status)}</strong></div></div>
   </header>
-  <main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td colspan='6'>No employees.</td></tr>"}</tbody></table>
+  <main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Basic</th><th>OT pay</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td colspan='8'>No employees.</td></tr>"}</tbody></table>
   ${(report.assignmentHours || []).length ? `<h2 style="margin:36px 0 12px;font-size:22px;letter-spacing:-.02em;">Hours by job</h2><table><thead><tr><th>Job</th><th>Employee</th><th>Hours</th></tr></thead><tbody>${report.assignmentHours.map((row) => `<tr><td>${escapeHtml(row.title)}${row.reference ? `<br><small>${escapeHtml(row.reference)}</small>` : ""}</td><td>${escapeHtml(row.subjectName || "")}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td></tr>`).join("")}</tbody></table>` : ""}
   </main>
   <footer>Clok It by Red Face · attendance proof for ${escapeHtml(company)}. Estimates only.</footer>
@@ -168,28 +168,73 @@ function escapeHtml(value) {
 }
 
 export function reportPdf(report, company = "Clok It") {
-  const lines = [
-    `${company}  ${report.month}  ${report.status}`,
-    "Estimated attendance and payroll. This is not a wage payment.",
-    "Overtime uses the company multiplier. Deductions apply only where the company enabled them.",
-    ...report.rows.flatMap((row) => [
-      `${row.number} ${row.name}`,
-      `Hours ${(row.workedMinutes / 60).toFixed(1)}  OT ${(row.overtimeMinutes / 60).toFixed(1)}  Late ${row.lateMinutes}m  Absent ${row.absences}  Lunch ${row.lunchMinutes}m  Early ${row.earlyMinutes}m`,
-      `Basic ${rands(row.basic)}  OT ${rands(row.overtimePay)}  Late ${rands(row.lateDeduction)}  Break ${rands(row.breakDeduction)}  Absence ${rands(row.absenceDeduction)}  Net ${rands(row.net)}`,
-      "",
-    ]),
-  ].slice(0, 48);
-  const commands = ["BT", "/F1 10 Tf", "40 800 Td", "14 TL"];
-  for (const line of lines) commands.push(`(${pdfText(line)}) Tj`, "T*");
-  commands.push("ET");
-  const stream = commands.join("\n");
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  const marginX = 40;
+  const lineHeight = 14;
+  const rowsPerPage = 34;
+  const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
+  const headerLines = [
+    { text: "CLOK IT  ·  RED FACE", size: 11, color: "1 0.16 0.23" },
+    { text: String(company), size: 18, color: "1 1 1" },
+    { text: `${report.month}  ·  ${report.status} estimate  ·  ${report.rows.length} people  ·  ${hours.toFixed(1)} hours`, size: 10, color: "0.78 0.75 0.72" },
+    { text: "Estimated attendance and payroll. This is not a wage payment.", size: 9, color: "0.7 0.68 0.65" },
   ];
+  const bodyRows = report.rows.flatMap((row) => [
+    { text: `${row.number}  ${row.name}`, size: 11, color: "0.08 0.07 0.06" },
+    {
+      text: `Hours ${(row.workedMinutes / 60).toFixed(1)}   OT ${(row.overtimeMinutes / 60).toFixed(1)}   Late ${row.lateMinutes}m   Absent ${row.absences}   Lunch ${row.lunchMinutes}m`,
+      size: 9,
+      color: "0.35 0.32 0.3",
+    },
+    {
+      text: `Basic ${rands(row.basic)}   OT pay ${rands(row.overtimePay)}   Adjustments ${rands(-(row.lateDeduction + row.breakDeduction + row.absenceDeduction))}   Estimated net ${row.configured ? rands(row.net) : "rate not set"}`,
+      size: 9,
+      color: "0.12 0.1 0.09",
+    },
+    { text: " ", size: 8, color: "1 1 1" },
+  ]);
+  const pages = [];
+  for (let offset = 0; offset < Math.max(bodyRows.length, 1); offset += rowsPerPage) {
+    pages.push(bodyRows.slice(offset, offset + rowsPerPage));
+  }
+  if (!pages.length) pages.push([]);
+
+  const streams = pages.map((pageRows, pageIndex) => {
+    const commands = [];
+    commands.push("0.05 0.04 0.04 rg", "0 742 595 100 re", "f");
+    commands.push("0.16 0.07 0.08 rg", "0 742 595 4 re", "f");
+    let y = 800;
+    commands.push("BT");
+    for (const line of headerLines) {
+      commands.push(`${line.color} rg`, `/F1 ${line.size} Tf`, `1 0 0 1 ${marginX} ${y} Tm`, `(${pdfText(line.text)}) Tj`);
+      y -= line.size + 6;
+    }
+    commands.push("ET");
+    y = 720;
+    commands.push("0.92 0.9 0.87 rg", `${marginX} ${y} 515 1 re`, "f");
+    y -= 18;
+    commands.push("BT");
+    for (const line of pageRows) {
+      commands.push(`${line.color} rg`, `/F1 ${line.size} Tf`, `1 0 0 1 ${marginX} ${y} Tm`, `(${pdfText(line.text)}) Tj`);
+      y -= lineHeight;
+      if (y < 56) break;
+    }
+    commands.push("ET");
+    commands.push("0.55 0.52 0.5 rg", "BT", "/F1 8 Tf", `1 0 0 1 ${marginX} 36 Tm`, `(${pdfText(`Page ${pageIndex + 1} of ${pages.length}  ·  Clok It by Red Face  ·  estimates only`)}) Tj`, "ET");
+    return commands.join("\n");
+  });
+
+  const objects = [];
+  objects.push("<< /Type /Catalog /Pages 2 0 R >>");
+  const kidRefs = streams.map((_, i) => `${3 + i * 2} 0 R`).join(" ");
+  objects.push(`<< /Type /Pages /Count ${streams.length} /Kids [${kidRefs}] >>`);
+  streams.forEach((stream, i) => {
+    const pageObj = 3 + i * 2;
+    const contentObj = pageObj + 1;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentObj} 0 R /Resources << /Font << /F1 ${3 + streams.length * 2} 0 R >> >> >>`);
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  });
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+
   let pdf = "%PDF-1.4\n";
   const offsets = [0];
   objects.forEach((object, index) => {
@@ -204,5 +249,5 @@ export function reportPdf(report, company = "Clok It") {
 }
 
 function pdfText(value) {
-  return String(value).replace(/[^\x20-\x7E]/g, " ").replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");
+  return String(value ?? "").replace(/[^\x20-\x7E]/g, " ").replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");
 }

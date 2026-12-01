@@ -1,3 +1,4 @@
+import { auditStatement } from "./audit.js";
 import { summariseDay } from "./payroll.js";
 
 const OPEN_JOB_STATUSES = new Set(["draft", "open", "in_progress"]);
@@ -519,41 +520,6 @@ function actionStatement(db, {
       occurredAt,
       result,
       permissionSnapshot ? JSON.stringify(permissionSnapshot) : null,
-      createdAt,
-    );
-}
-
-function auditStatement(db, {
-  companyId,
-  actorUserId = null,
-  actorSubjectId = null,
-  subjectId = null,
-  entityType,
-  entityId,
-  eventName,
-  method = null,
-  correlationId = null,
-  payload = null,
-  createdAt,
-}) {
-  return db
-    .prepare(
-      `INSERT INTO audit_events
-       (id, company_id, actor_user_id, actor_subject_id, subject_id, entity_type, entity_id, event_name, method, correlation_id, payload_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      companyId,
-      actorUserId,
-      actorSubjectId,
-      subjectId,
-      entityType,
-      entityId,
-      eventName,
-      method,
-      correlationId,
-      payload ? JSON.stringify(payload) : null,
       createdAt,
     );
 }

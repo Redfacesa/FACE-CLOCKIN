@@ -6,16 +6,27 @@ export function kioskPage(code) {
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070709">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>Clock in</title>
   <style>
-    :root { color-scheme: dark; --red:#ff2a3a; --muted:#b7b1ab; --line:rgba(255,255,255,.12); }
+    :root { color-scheme: dark; --red:#ff2a3a; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); }
     * { box-sizing: border-box; }
-    body { margin:0; min-height:100vh; color:#f6f4f2; font-family:"Avenir Next","Segoe UI",sans-serif; background:
+    html, body { min-height:100%; }
+    body { margin:0; min-height:100vh; min-height:100dvh; color:#f6f4f2; font-family:"Avenir Next","Segoe UI",sans-serif; background:
       radial-gradient(520px 180px at 0 0, rgba(255,42,58,.45), transparent 70%),
       radial-gradient(520px 180px at 100% 0, rgba(255,42,58,.28), transparent 72%),
-      #070709; }
-    main { max-width:1180px; margin:0 auto; padding:22px 22px 48px; }
+      #070709; -webkit-tap-highlight-color:transparent; overscroll-behavior-y:none; }
+    main { max-width:1180px; margin:0 auto; padding:calc(22px + var(--safe-top)) 22px calc(48px + var(--safe-bottom)); }
+    @media (max-width:720px) {
+      main { padding:calc(14px + var(--safe-top)) 14px calc(28px + var(--safe-bottom)); }
+      button, .face-action, input { min-height:48px; font-size:16px; }
+    }
+    @media (display-mode: standalone) { body { user-select:none; } }
     .term-bar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:22px; }
     .brand { display:flex; gap:12px; align-items:center; }
     .brand img.r { height:40px; width:auto; border-radius:0; object-fit:contain; background:transparent; box-shadow:none; }

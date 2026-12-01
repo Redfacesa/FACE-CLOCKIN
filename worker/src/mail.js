@@ -2,6 +2,7 @@ import { BRAND } from "./brand.js";
 import {
   adminLinkMailHtml,
   escapeHtml,
+  opsAlertMailHtml,
   paymentReceivedMailHtml,
   reportMailHtml,
   signupAlertMailHtml,
@@ -84,6 +85,36 @@ export async function sendPaymentReceivedEmail(env, { to, companyName, amountLab
     subject: `Payment received · ${companyName}`,
     text,
     html: paymentReceivedMailHtml({ companyName, amountLabel, reference, reviewPending: true }),
+  });
+}
+
+export async function sendOpsAlert(env, {
+  to,
+  companyName,
+  title,
+  summary,
+  rows = [],
+  ctaHref = "",
+  ctaLabel = "Open Clok It",
+}) {
+  if (!env.MAIL_API_TOKEN) return;
+  const text = [
+    title,
+    "",
+    summary,
+    "",
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    "",
+    ctaHref || "",
+    "",
+    BRAND.company,
+  ].join("\n");
+  await mailApiSend(env, {
+    to,
+    displayName: BRAND.product,
+    subject: title,
+    text,
+    html: opsAlertMailHtml({ companyName, title, summary, rows, ctaHref, ctaLabel }),
   });
 }
 
