@@ -2,7 +2,7 @@ import { classifyFace, suggestedAction } from "./clock.js";
 import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
 import { queryFaceCandidates } from "./face-index.js";
 import { clockDualWriteStatements, soleOpenJobId } from "./ops.js";
-import { evaluatePermission, recordZoneEnter } from "./access.js";
+import { evaluatePermission, getPresence, recordZoneEnter, recordZoneExit } from "./access.js";
 
 export async function kioskSnapshot(db, code) {
   const station = await db
@@ -286,16 +286,35 @@ export async function recordAttendance(db, { employee, station, method, action, 
   return { id, event_type: action, method, occurred_at: now.iso, work_date: now.workDate, assignment_id: assignmentId };
 }
 
-/** Visitor access at a zoned station: permission check + zone_enter Action (no attendance punch). */
-export async function recordAccessEnter(db, { employee, station, method }) {
+/** Visitor access at a zoned station: enter or exit (no attendance punch). */
+export async function recordAccessEnter(db, { employee, station, method, action = "ZONE_ENTER" }) {
   const kind = employee.kind || "employee";
   if (kind !== "visitor") {
-    throw httpError("Only visitors use zone entry on this path.", 400, "not_visitor");
+    throw httpError("Only visitors use zone access on this path.", 400, "not_visitor");
   }
   if (!station.zone_id) {
     throw httpError("This station is not linked to an access zone.", 403, "zone_missing");
   }
   const at = new Date().toISOString();
+  const inside = await getPresence(db, station.company_id, station.zone_id, employee.id);
+  const wantsExit = action === "ZONE_EXIT" || (action !== "ZONE_ENTER" && inside);
+
+  if (wantsExit) {
+    // Allow exit if currently inside even when the visit window has ended.
+    if (!inside) {
+      throw httpError("Not currently inside this zone. Scan to enter first.", 409, "not_inside");
+    }
+    const recorded = await recordZoneExit(db, {
+      companyId: station.company_id,
+      subjectId: employee.id,
+      stationId: station.id,
+      zoneId: station.zone_id,
+      method,
+      occurredAt: at,
+    });
+    return { ...recorded, zone_id: station.zone_id, permission: { allow: true, reason: "presence_exit" } };
+  }
+
   const permission = await evaluatePermission(db, {
     companyId: station.company_id,
     subjectId: employee.id,

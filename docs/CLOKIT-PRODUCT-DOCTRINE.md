@@ -296,6 +296,7 @@ Technician completes a customer installation:
 | 6 | Industry templates |
 | 7 | External integrations and multi-site enterprise deployments |
 | 8 | Workforce Trust Ops: visible append-only audit, opt-in ops alerts, POPIA consent / retention / erasure |
+| 9 | Access Presence Ops: zone exit, live occupancy, capacity limits, presence API/webhooks |
 
 ---
 
@@ -319,6 +320,7 @@ Technician completes a customer installation:
 | 2026-12-01 | Phase 7 follow-on: assignment site_id, rotatable company API keys, billing receipt panel (email resend; no upload portal) |
 | 2026-12-01 | UX hardening: shift start/end + roster pickers, branded PDF parity, landing how-it-works, privacy/capacity docs, mobile app shell |
 | 2026-12-01 | Phase 8 authorised and started: Audit trail UI + corrective events, opt-in clock/late/approval mail alerts, face consent withdraw + erasure + retention settings |
+| 2026-12-01 | Phase 9 authorised and started: zone_exit + presence board, zone capacity, access.zone_exit webhooks, GET /api/v1/presence, face-bench latency gates |
 
 ---
 

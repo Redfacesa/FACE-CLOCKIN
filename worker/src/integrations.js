@@ -4,6 +4,7 @@ const SUPPORTED_EVENTS = [
   "attendance.clock_in",
   "attendance.clock_out",
   "access.zone_enter",
+  "access.zone_exit",
 ];
 
 function httpError(message, status, code) {

@@ -69,10 +69,14 @@ import {
   listSites,
   listVisitors,
   listZones,
-  recentZoneEnters,
+  listZonePresence,
+  recentZoneAccess,
   returnAsset,
   setStationSite,
   setStationZone,
+  updateZoneCapacity,
+  zoneOccupancySummary,
+  getPresence,
 } from "./access.js";
 import {
   createWebhook,
@@ -232,6 +236,7 @@ async function route(request, env, url, ctx) {
   }
   if (url.pathname === "/api/v1/attendance" && request.method === "GET") return json(await apiAttendance(request, env, url));
   if (url.pathname === "/api/v1/sites" && request.method === "GET") return json(await apiSites(request, env));
+  if (url.pathname === "/api/v1/presence" && request.method === "GET") return json(await apiPresence(request, env, url));
   if (url.pathname === "/api/identify" && request.method === "POST") return json(await identify(request, env));
   if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env, ctx));
   if (url.pathname.startsWith("/v/")) return phone(request, env, url, ctx);
@@ -703,8 +708,15 @@ async function dashboard(request, env, url, ctx) {
             await setStationZone(env.DB, user.company_id, stationId, null);
             if (form.siteId) await setStationSite(env.DB, user.company_id, stationId, form.siteId);
           }
+        } else if (path === "/app/zones/capacity") {
+          await updateZoneCapacity(env.DB, user.company_id, form.zoneId, form.capacity);
         } else if (path === "/app/zones") {
-          await createZone(env.DB, user.company_id, { siteId: form.siteId, name: form.name, code: form.code });
+          await createZone(env.DB, user.company_id, {
+            siteId: form.siteId,
+            name: form.name,
+            code: form.code,
+            capacity: form.capacity,
+          });
         }
         return redirect("/app/zones");
       } catch (error) {
@@ -712,9 +724,10 @@ async function dashboard(request, env, url, ctx) {
         return html(zonesPage({
           user,
           sites: await listSites(env.DB, user.company_id),
-          zones: await listZones(env.DB, user.company_id),
+          zones: await zoneOccupancySummary(env.DB, user.company_id),
           stations: await listStations(env.DB, user.company_id),
-          accessLog: await recentZoneEnters(env.DB, user.company_id),
+          presence: await listZonePresence(env.DB, user.company_id),
+          accessLog: await recentZoneAccess(env.DB, user.company_id),
           error: error.message,
         }), error.status);
       }
@@ -722,9 +735,10 @@ async function dashboard(request, env, url, ctx) {
     return html(zonesPage({
       user,
       sites: await listSites(env.DB, user.company_id),
-      zones: await listZones(env.DB, user.company_id),
+      zones: await zoneOccupancySummary(env.DB, user.company_id),
       stations: await listStations(env.DB, user.company_id),
-      accessLog: await recentZoneEnters(env.DB, user.company_id),
+      presence: await listZonePresence(env.DB, user.company_id),
+      accessLog: await recentZoneAccess(env.DB, user.company_id),
     }));
   }
   if (path === "/app/visitors" || path.startsWith("/app/visitors/")) {
@@ -1322,14 +1336,20 @@ async function identify(request, env) {
   const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
   const kind = resolved.employee.kind || "employee";
   const visitorAccess = kind === "visitor" && Boolean(resolved.station.zone_id);
+  const inside = visitorAccess
+    ? await getPresence(env.DB, resolved.station.company_id, resolved.station.zone_id, resolved.employee.id)
+    : null;
   const latest = visitorAccess ? null : await latestEvent(env.DB, resolved.employee.id, resolved.station.company_id);
   const local = latest ? zonedNow(new Date(latest.occurred_at), resolved.station.timezone) : null;
   const hasFace = body.method === "face" ? true : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
   const response = {
     employee: publicEmployee(resolved.employee, { hasFace }),
-    suggestedAction: visitorAccess ? "ZONE_ENTER" : latest?.event_type === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN",
-    sinceLabel: local ? local.timeLabel : null,
-    accessMode: visitorAccess ? "zone_enter" : "attendance",
+    suggestedAction: visitorAccess
+      ? (inside ? "ZONE_EXIT" : "ZONE_ENTER")
+      : latest?.event_type === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN",
+    sinceLabel: local ? local.timeLabel : (inside ? zonedNow(new Date(inside.entered_at), resolved.station.timezone).timeLabel : null),
+    accessMode: visitorAccess ? (inside ? "zone_exit" : "zone_enter") : "attendance",
+    present: Boolean(inside),
   };
   if (body.method === "face") {
     if (kind === "visitor") throw httpError("Visitors use QR or NFC at access stations, not face.", 403, "visitor_face_blocked");
@@ -1350,14 +1370,17 @@ async function clock(request, env, ctx) {
   const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
   const kind = resolved.employee.kind || "employee";
   const visitorAccess = kind === "visitor" && Boolean(resolved.station.zone_id);
-  if (visitorAccess || body.action === "ZONE_ENTER") {
-    if (kind !== "visitor") throw httpError("Zone entry is for visitors.", 400, "not_visitor");
+  if (visitorAccess || body.action === "ZONE_ENTER" || body.action === "ZONE_EXIT") {
+    if (kind !== "visitor") throw httpError("Zone access is for visitors.", 400, "not_visitor");
     const recorded = await recordAccessEnter(env.DB, {
       employee: resolved.employee,
       station: resolved.station,
       method: body.method,
+      action: body.action || "ZONE_ENTER",
     });
-    scheduleWebhook(ctx, env.DB, resolved.station.company_id, "access.zone_enter", {
+    const isExit = recorded.kind === "zone_exit";
+    const webhookType = isExit ? "access.zone_exit" : "access.zone_enter";
+    scheduleWebhook(ctx, env.DB, resolved.station.company_id, webhookType, {
       action_id: recorded.id,
       subject_id: resolved.employee.id,
       station_id: resolved.station.id,
@@ -1365,19 +1388,24 @@ async function clock(request, env, ctx) {
       zone_id: resolved.station.zone_id,
       method: body.method,
       occurred_at: recorded.occurred_at || new Date().toISOString(),
+      occupancy: recorded.occupancy ?? null,
+      capacity: recorded.capacity ?? null,
+      enter_action_id: recorded.enter_action_id || null,
     });
     const now = zonedNow(new Date(), resolved.station.timezone);
     return {
       employee: publicEmployee(resolved.employee, { hasFace: false }),
       businessName: resolved.station.company_name,
-      eventType: "ZONE_ENTER",
+      eventType: isExit ? "ZONE_EXIT" : "ZONE_ENTER",
       method: body.method,
       methodLabel: METHODS[body.method] ?? body.method,
       timeLabel: now.timeLabel,
       dateLabel: now.dateLabel,
       workDate: now.workDate,
-      accessMode: "zone_enter",
+      accessMode: isExit ? "zone_exit" : "zone_enter",
       actionId: recorded.id,
+      occupancy: recorded.occupancy ?? null,
+      capacity: recorded.capacity ?? null,
     };
   }
   if (kind === "visitor") {
@@ -1534,6 +1562,39 @@ async function apiSites(request, env) {
   return {
     company: company.name,
     sites: sites.map((site) => ({ id: site.id, name: site.name, status: site.status })),
+  };
+}
+
+async function apiPresence(request, env, url) {
+  const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+  if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+  const company = await env.DB.prepare("SELECT name FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
+  if (!company) throw httpError("That company is not active.", 404, "company_missing");
+  const zoneId = url.searchParams.get("zoneId") || null;
+  if (zoneId) {
+    const zone = await env.DB.prepare("SELECT id, name FROM zones WHERE id = ? AND company_id = ?").bind(zoneId, companyId).first();
+    if (!zone) throw httpError("That zone was not found.", 404, "zone_missing");
+  }
+  const summary = await zoneOccupancySummary(env.DB, companyId);
+  const filtered = zoneId ? summary.filter((row) => row.id === zoneId) : summary;
+  return {
+    company: company.name,
+    zones: filtered.map((zone) => ({
+      id: zone.id,
+      name: zone.name,
+      siteName: zone.site_name,
+      occupancy: zone.occupancy,
+      capacity: zone.capacity,
+      full: zone.full,
+      people: (zone.people || []).map((person) => ({
+        id: person.subject_id,
+        name: `${person.first_name} ${person.last_name}`.trim(),
+        number: person.employee_number,
+        kind: person.kind,
+        enteredAt: person.entered_at,
+        station: person.station_name || null,
+      })),
+    })),
   };
 }
 

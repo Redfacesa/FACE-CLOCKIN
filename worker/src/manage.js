@@ -275,19 +275,43 @@ export function accessPage({ user, credentials, error = "" }) {
     <tbody>${credentials.map((item) => `<tr><td>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</td><td>${escapeHtml(item.employee_number)}</td><td>${escapeHtml(item.kind || "employee")}</td><td>${escapeHtml(item.label || item.method)}</td><td>${item.expires_at ? escapeHtml(item.expires_at.slice(0, 16).replace("T", " ")) : "—"}</td><td>${escapeHtml(item.issued_at.slice(0, 10))}</td><td><form method="post" action="/app/credentials/${item.id}/revoke"><button class="button quiet" type="submit">Deactivate</button></form></td></tr>`).join("") || `<tr><td colspan="7">No active cards or QR codes.</td></tr>`}</tbody></table>`);
 }
 
-export function zonesPage({ user, sites = [], zones = [], stations = [], accessLog = [], notice = "", error = "" }) {
+export function zonesPage({ user, sites = [], zones = [], stations = [], presence = [], accessLog = [], notice = "", error = "" }) {
   const siteOptions = sites.map((site) => `<option value="${escapeHtml(site.id)}">${escapeHtml(site.name)}</option>`).join("");
   return app(user, "Sites & Zones", `
-    <header class="head"><div><p class="eyebrow">Clok It Access</p><h1>Sites & zones</h1><p class="muted">Multi-site enterprise: every station belongs to a site. Link a zone for visitor entry. Reports and the attendance API can filter by site.</p></div></header>
+    <header class="head"><div><p class="eyebrow">Phase 9 · Access presence</p><h1>Sites & zones</h1><p class="muted">Link stations to sites and zones. Visitors enter and exit. Live occupancy and optional capacity sit here. API: <span class="mono">GET /api/v1/presence</span>.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
     <section class="split">
       <div class="card"><h2>Add site</h2><form method="post" action="/app/zones/site"><label>Name<input name="name" required placeholder="Warehouse"></label><button class="button" type="submit">Create site</button></form></div>
-      <div class="card"><h2>Add zone</h2><form method="post" action="/app/zones"><label>Site<select name="siteId">${siteOptions}</select></label><label>Name<input name="name" required placeholder="Front gate"></label><label>Code<input name="code" placeholder="GATE-1"></label><button class="button" type="submit">Create zone</button></form></div>
+      <div class="card"><h2>Add zone</h2><form method="post" action="/app/zones"><label>Site<select name="siteId">${siteOptions}</select></label><label>Name<input name="name" required placeholder="Front gate"></label><label>Code<input name="code" placeholder="GATE-1"></label><label>Capacity<input name="capacity" type="number" min="1" placeholder="Unlimited"></label><button class="button" type="submit">Create zone</button></form></div>
     </section>
-    <section class="card"><h2>Zones</h2>
-      <table><thead><tr><th>Site</th><th>Zone</th><th>Code</th><th>Status</th></tr></thead>
-      <tbody>${zones.map((zone) => `<tr><td>${escapeHtml(zone.site_name)}</td><td>${escapeHtml(zone.name)}</td><td>${escapeHtml(zone.code || "")}</td><td>${escapeHtml(zone.status)}</td></tr>`).join("") || "<tr><td colspan='4'>No zones yet.</td></tr>"}</tbody></table>
+    <section class="card"><h2>Live occupancy</h2>
+      <table><thead><tr><th>Site</th><th>Zone</th><th>Inside</th><th>Capacity</th><th>Set capacity</th></tr></thead>
+      <tbody>${zones.map((zone) => {
+        const cap = zone.capacity == null ? "∞" : String(zone.capacity);
+        const occ = zone.occupancy != null ? zone.occupancy : 0;
+        const mark = zone.full ? " · FULL" : "";
+        return `<tr>
+          <td>${escapeHtml(zone.site_name)}</td>
+          <td>${escapeHtml(zone.name)}${mark ? `<span class="muted">${escapeHtml(mark)}</span>` : ""}</td>
+          <td>${escapeHtml(String(occ))}</td>
+          <td>${escapeHtml(cap)}</td>
+          <td>
+            <form method="post" action="/app/zones/capacity" class="row">
+              <input type="hidden" name="zoneId" value="${escapeHtml(zone.id)}">
+              <input name="capacity" type="number" min="1" placeholder="Blank = unlimited" value="${zone.capacity == null ? "" : escapeHtml(String(zone.capacity))}">
+              <button class="button quiet" type="submit">Save</button>
+            </form>
+          </td>
+        </tr>`;
+      }).join("") || "<tr><td colspan='5'>No zones yet.</td></tr>"}</tbody></table>
+      <table style="margin-top:16px"><thead><tr><th>Who is inside</th><th>Zone</th><th>Since</th><th>Station</th></tr></thead>
+      <tbody>${presence.map((row) => `<tr>
+        <td>${escapeHtml(`${row.first_name} ${row.last_name}`)} <span class="muted">${escapeHtml(row.employee_number || "")}</span></td>
+        <td>${escapeHtml(row.zone_name || "")}</td>
+        <td>${escapeHtml(String(row.entered_at || "").slice(0, 19).replace("T", " "))}</td>
+        <td>${escapeHtml(row.station_name || "")}</td>
+      </tr>`).join("") || "<tr><td colspan='4'>Nobody inside a zone right now.</td></tr>"}</tbody></table>
     </section>
     <section class="card"><h2>Station → site & zone</h2>
       <table><thead><tr><th>Station</th><th>Site</th><th>Zone</th><th>Attach</th></tr></thead>
@@ -309,9 +333,16 @@ export function zonesPage({ user, sites = [], zones = [], stations = [], accessL
       </tr>`;
       }).join("") || "<tr><td colspan='4'>No stations.</td></tr>"}</tbody></table>
     </section>
-    <section class="card"><h2>Recent zone entries</h2>
-      <table><thead><tr><th>When</th><th>Visitor</th><th>Zone</th><th>Station</th><th>Method</th></tr></thead>
-      <tbody>${accessLog.map((row) => `<tr><td>${escapeHtml(row.occurred_at)}</td><td>${escapeHtml(`${row.first_name} ${row.last_name}`)}</td><td>${escapeHtml(row.zone_name || "")}</td><td>${escapeHtml(row.station_name || "")}</td><td>${escapeHtml(row.method || "")}</td></tr>`).join("") || "<tr><td colspan='5'>No zone entries yet.</td></tr>"}</tbody></table>
+    <section class="card"><h2>Recent zone enter / exit</h2>
+      <table><thead><tr><th>When</th><th>Person</th><th>Event</th><th>Zone</th><th>Station</th><th>Method</th></tr></thead>
+      <tbody>${accessLog.map((row) => `<tr>
+        <td>${escapeHtml(row.occurred_at)}</td>
+        <td>${escapeHtml(`${row.first_name} ${row.last_name}`)}</td>
+        <td>${escapeHtml(row.kind === "zone_exit" ? "Exit" : "Enter")}</td>
+        <td>${escapeHtml(row.zone_name || "")}</td>
+        <td>${escapeHtml(row.station_name || "")}</td>
+        <td>${escapeHtml(row.method || "")}</td>
+      </tr>`).join("") || "<tr><td colspan='6'>No zone access yet.</td></tr>"}</tbody></table>
     </section>`);
 }
 
@@ -658,7 +689,7 @@ export function settingsPage({
   const currentIndustry = user.industry_template || user.industry || "Other";
   const options = INDUSTRY_TEMPLATE_IDS.map((id) => `<option value="${escapeHtml(id)}" ${currentIndustry === id ? "selected" : ""}>${escapeHtml(id)}</option>`).join("");
   const pack = INDUSTRY_PACKS[currentIndustry] || INDUSTRY_PACKS.Other;
-  const eventChecks = (webhookEvents.length ? webhookEvents : ["attendance.clock_in", "attendance.clock_out", "access.zone_enter"])
+  const eventChecks = (webhookEvents.length ? webhookEvents : ["attendance.clock_in", "attendance.clock_out", "access.zone_enter", "access.zone_exit"])
     .map((event) => `<label class="check"><input type="checkbox" name="events" value="${escapeHtml(event)}" checked> ${escapeHtml(event)}</label>`)
     .join("");
   return app(user, "Settings", `
@@ -717,6 +748,8 @@ export function settingsPage({
       <p class="muted">Legacy token:</p>
       <p class="mono">${escapeHtml(apiToken)}</p>
       <p class="mono">GET /api/v1/sites</p>
+      <p class="mono">GET /api/v1/presence</p>
+      <p class="mono">GET /api/v1/presence?zoneId=ZONE_ID</p>
       <p class="mono">GET /api/v1/attendance?month=2026-11</p>
       <p class="mono">GET /api/v1/attendance?month=2026-11&amp;siteId=SITE_ID</p>
       <p class="mono">POST /api/identify</p>

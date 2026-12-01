@@ -211,11 +211,20 @@ export function kioskPage(code) {
 
     function render(result) {
       stopAllReaders();
-      const access = result.eventType === "ZONE_ENTER" || result.accessMode === "zone_enter";
+      const accessEnter = result.eventType === "ZONE_ENTER" || result.accessMode === "zone_enter";
+      const accessExit = result.eventType === "ZONE_EXIT" || result.accessMode === "zone_exit";
       const leaving = result.eventType === "CLOCK_OUT";
       const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ").replace(/[<>]/g, "");
-      const headline = access ? "Access granted, " + name + "." : leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
-      const detail = access ? "Zone entry recorded" : leaving ? "Clock-out successful" : "Clock-in successful";
+      const headline = accessExit
+        ? "Zone exit, " + name + "."
+        : accessEnter
+          ? "Access granted, " + name + "."
+          : leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
+      const detail = accessExit
+        ? "Zone exit recorded"
+        : accessEnter
+          ? "Zone entry recorded"
+          : leaving ? "Clock-out successful" : "Clock-in successful";
       showFlow('<div class="success-card"><div class="success-tick" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 25.5 L20.5 34 L36 15.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1><p class="muted" style="margin-top:12px">Ready for the next person</p></div><p><button class="primary" id="done" type="button">Next person</button></p>');
       document.querySelector("#done").onclick = readyForNext;
       clearSuccessTimer();
@@ -318,8 +327,14 @@ export function kioskPage(code) {
                 stopQr();
                 stateNode.textContent = "Pass found. Checking…";
                 const identified = await api("/api/identify", { method: "qr", stationId: state.station.id, token: raw });
-                if (identified.suggestedAction === "ZONE_ENTER" || identified.accessMode === "zone_enter") {
-                  render(await api("/api/clock", { method: "qr", stationId: state.station.id, token: raw, action: "ZONE_ENTER" }));
+                if (identified.suggestedAction === "ZONE_ENTER" || identified.suggestedAction === "ZONE_EXIT"
+                  || identified.accessMode === "zone_enter" || identified.accessMode === "zone_exit") {
+                  render(await api("/api/clock", {
+                    method: "qr",
+                    stationId: state.station.id,
+                    token: raw,
+                    action: identified.suggestedAction === "ZONE_EXIT" ? "ZONE_EXIT" : "ZONE_ENTER",
+                  }));
                 } else {
                   askQrPin(raw, identified.employee.firstName);
                 }

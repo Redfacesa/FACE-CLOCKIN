@@ -113,20 +113,39 @@ export async function listZones(db, companyId) {
   return rows.results ?? [];
 }
 
-export async function createZone(db, companyId, { siteId, name, code = "" }) {
+export async function createZone(db, companyId, { siteId, name, code = "", capacity = null }) {
   const cleaned = String(name || "").trim();
   if (!cleaned) throw httpError("Enter a zone name.", 400, "zone_name");
   let site = siteId
     ? await db.prepare("SELECT id FROM sites WHERE id = ? AND company_id = ?").bind(siteId, companyId).first()
     : null;
   if (!site) site = await ensureMainSite(db, companyId);
+  const cap = normalizeCapacity(capacity);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await db.prepare(
-    `INSERT INTO zones (id, company_id, site_id, name, code, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
-  ).bind(id, companyId, site.id, cleaned, String(code || "").trim() || null, now, now).run();
+    `INSERT INTO zones (id, company_id, site_id, name, code, status, created_at, updated_at, capacity)
+     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+  ).bind(id, companyId, site.id, cleaned, String(code || "").trim() || null, now, now, cap).run();
   return id;
+}
+
+export async function updateZoneCapacity(db, companyId, zoneId, capacity) {
+  const zone = await db.prepare("SELECT id FROM zones WHERE id = ? AND company_id = ?").bind(zoneId, companyId).first();
+  if (!zone) throw httpError("That zone was not found.", 404, "zone_missing");
+  const cap = normalizeCapacity(capacity);
+  const now = new Date().toISOString();
+  await db.prepare("UPDATE zones SET capacity = ?, updated_at = ? WHERE id = ? AND company_id = ?")
+    .bind(cap, now, zoneId, companyId)
+    .run();
+  return cap;
+}
+
+function normalizeCapacity(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1) throw httpError("Capacity must be a positive number, or blank for unlimited.", 400, "capacity_invalid");
+  return Math.min(Math.floor(n), 100000);
 }
 
 export async function setStationZone(db, companyId, stationId, zoneId) {
@@ -337,6 +356,73 @@ export async function issueVisitorQr(db, companyId, subjectId, { expiresAt, labe
   return { id, token, expiresAt };
 }
 
+export async function getPresence(db, companyId, zoneId, subjectId) {
+  return db
+    .prepare(
+      `SELECT company_id, zone_id, subject_id, entered_at, enter_action_id, station_id
+       FROM zone_presence
+       WHERE company_id = ? AND zone_id = ? AND subject_id = ?`,
+    )
+    .bind(companyId, zoneId, subjectId)
+    .first();
+}
+
+export async function countPresence(db, companyId, zoneId) {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM zone_presence WHERE company_id = ? AND zone_id = ?")
+    .bind(companyId, zoneId)
+    .first();
+  return Number(row?.n || 0);
+}
+
+export async function listZonePresence(db, companyId, { zoneId = null } = {}) {
+  const clauses = ["zone_presence.company_id = ?"];
+  const binds = [companyId];
+  if (zoneId) {
+    clauses.push("zone_presence.zone_id = ?");
+    binds.push(zoneId);
+  }
+  const rows = await db
+    .prepare(
+      `SELECT zone_presence.zone_id, zone_presence.subject_id, zone_presence.entered_at, zone_presence.station_id,
+              employees.first_name, employees.last_name, employees.employee_number, employees.kind,
+              zones.name AS zone_name, zones.capacity, sites.name AS site_name,
+              stations.name AS station_name
+       FROM zone_presence
+       JOIN employees ON employees.id = zone_presence.subject_id AND employees.company_id = zone_presence.company_id
+       JOIN zones ON zones.id = zone_presence.zone_id AND zones.company_id = zone_presence.company_id
+       JOIN sites ON sites.id = zones.site_id AND sites.company_id = zones.company_id
+       LEFT JOIN stations ON stations.id = zone_presence.station_id AND stations.company_id = zone_presence.company_id
+       WHERE ${clauses.join(" AND ")}
+       ORDER BY zones.name, zone_presence.entered_at`,
+    )
+    .bind(...binds)
+    .all();
+  return rows.results ?? [];
+}
+
+export async function zoneOccupancySummary(db, companyId) {
+  const zones = await listZones(db, companyId);
+  const present = await listZonePresence(db, companyId);
+  const byZone = new Map();
+  for (const row of present) {
+    const list = byZone.get(row.zone_id) || [];
+    list.push(row);
+    byZone.set(row.zone_id, list);
+  }
+  return zones.map((zone) => {
+    const people = byZone.get(zone.id) || [];
+    const capacity = zone.capacity == null ? null : Number(zone.capacity);
+    return {
+      ...zone,
+      occupancy: people.length,
+      capacity,
+      full: capacity != null && people.length >= capacity,
+      people,
+    };
+  });
+}
+
 export async function recordZoneEnter(db, {
   companyId,
   subjectId,
@@ -346,8 +432,24 @@ export async function recordZoneEnter(db, {
   permissionSnapshot,
   occurredAt = new Date().toISOString(),
 }) {
+  const existing = await getPresence(db, companyId, zoneId, subjectId);
+  if (existing) {
+    throw httpError("Already inside this zone. Scan again to exit.", 409, "already_inside");
+  }
+  const zone = await db
+    .prepare("SELECT id, capacity FROM zones WHERE id = ? AND company_id = ? AND status = 'active'")
+    .bind(zoneId, companyId)
+    .first();
+  if (!zone) throw httpError("That zone was not found.", 404, "zone_missing");
+  if (zone.capacity != null) {
+    const count = await countPresence(db, companyId, zoneId);
+    if (count >= Number(zone.capacity)) {
+      throw httpError(`Zone is at capacity (${zone.capacity}).`, 409, "zone_full");
+    }
+  }
   const actionId = crypto.randomUUID();
   const correlationId = crypto.randomUUID();
+  const occupancyAfter = (await countPresence(db, companyId, zoneId)) + 1;
   await db.batch([
     db
       .prepare(
@@ -356,6 +458,12 @@ export async function recordZoneEnter(db, {
          VALUES (?, ?, NULL, ?, 'zone_enter', ?, ?, NULL, ?, 'accepted', ?, ?)`,
       )
       .bind(actionId, companyId, subjectId, method, stationId, occurredAt, JSON.stringify(permissionSnapshot || {}), occurredAt),
+    db
+      .prepare(
+        `INSERT INTO zone_presence (company_id, zone_id, subject_id, entered_at, enter_action_id, station_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(companyId, zoneId, subjectId, occurredAt, actionId, stationId),
     auditStatement(db, {
       companyId,
       actorSubjectId: subjectId,
@@ -365,30 +473,110 @@ export async function recordZoneEnter(db, {
       eventName: "action.accepted",
       method,
       correlationId,
-      payload: { kind: "zone_enter", zoneId, stationId },
+      payload: { kind: "zone_enter", zoneId, stationId, occupancy: occupancyAfter, capacity: zone.capacity },
       createdAt: occurredAt,
     }),
   ]);
-  return { id: actionId, kind: "zone_enter", occurred_at: occurredAt };
+  return {
+    id: actionId,
+    kind: "zone_enter",
+    occurred_at: occurredAt,
+    occupancy: occupancyAfter,
+    capacity: zone.capacity == null ? null : Number(zone.capacity),
+  };
 }
 
-export async function recentZoneEnters(db, companyId, limit = 40) {
+export async function recordZoneExit(db, {
+  companyId,
+  subjectId,
+  stationId,
+  zoneId,
+  method,
+  permissionSnapshot = null,
+  occurredAt = new Date().toISOString(),
+}) {
+  const existing = await getPresence(db, companyId, zoneId, subjectId);
+  if (!existing) {
+    throw httpError("Not currently inside this zone. Scan to enter first.", 409, "not_inside");
+  }
+  const actionId = crypto.randomUUID();
+  const correlationId = crypto.randomUUID();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO actions
+         (id, company_id, assignment_id, subject_id, kind, method, station_id, attendance_event_id, occurred_at, result, permission_snapshot_json, created_at)
+         VALUES (?, ?, NULL, ?, 'zone_exit', ?, ?, NULL, ?, 'accepted', ?, ?)`,
+      )
+      .bind(
+        actionId,
+        companyId,
+        subjectId,
+        method,
+        stationId,
+        occurredAt,
+        JSON.stringify({
+          ...(permissionSnapshot || {}),
+          enter_action_id: existing.enter_action_id,
+          entered_at: existing.entered_at,
+        }),
+        occurredAt,
+      ),
+    db
+      .prepare("DELETE FROM zone_presence WHERE company_id = ? AND zone_id = ? AND subject_id = ?")
+      .bind(companyId, zoneId, subjectId),
+    auditStatement(db, {
+      companyId,
+      actorSubjectId: subjectId,
+      subjectId,
+      entityType: "action",
+      entityId: actionId,
+      eventName: "action.accepted",
+      method,
+      correlationId,
+      payload: {
+        kind: "zone_exit",
+        zoneId,
+        stationId,
+        enter_action_id: existing.enter_action_id,
+        entered_at: existing.entered_at,
+      },
+      createdAt: occurredAt,
+    }),
+  ]);
+  const occupancy = await countPresence(db, companyId, zoneId);
+  return {
+    id: actionId,
+    kind: "zone_exit",
+    occurred_at: occurredAt,
+    occupancy,
+    enter_action_id: existing.enter_action_id,
+    entered_at: existing.entered_at,
+  };
+}
+
+export async function recentZoneAccess(db, companyId, limit = 40) {
   const rows = await db
     .prepare(
-      `SELECT actions.id, actions.occurred_at, actions.method, actions.station_id, actions.permission_snapshot_json,
-              employees.first_name, employees.last_name, employees.employee_number, employees.kind,
+      `SELECT actions.id, actions.kind, actions.occurred_at, actions.method, actions.station_id, actions.permission_snapshot_json,
+              employees.first_name, employees.last_name, employees.employee_number, employees.kind AS subject_kind,
               stations.name AS station_name, zones.name AS zone_name
        FROM actions
        JOIN employees ON employees.id = actions.subject_id AND employees.company_id = actions.company_id
        LEFT JOIN stations ON stations.id = actions.station_id AND stations.company_id = actions.company_id
        LEFT JOIN zones ON zones.id = stations.zone_id AND zones.company_id = stations.company_id
-       WHERE actions.company_id = ? AND actions.kind = 'zone_enter'
+       WHERE actions.company_id = ? AND actions.kind IN ('zone_enter', 'zone_exit')
        ORDER BY actions.occurred_at DESC
        LIMIT ?`,
     )
     .bind(companyId, limit)
     .all();
   return rows.results ?? [];
+}
+
+/** @deprecated use recentZoneAccess */
+export async function recentZoneEnters(db, companyId, limit = 40) {
+  return recentZoneAccess(db, companyId, limit);
 }
 
 export async function listAssets(db, companyId) {
