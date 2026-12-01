@@ -62,7 +62,7 @@ function stationAllows(station, method) {
 export async function resolveEmployee(db, { method, stationId, employeeId, employeeNumber, pin, cardUid, token, descriptor, faceTicket }, sessionSecret = "", faceIndex = null) {
   const station = await db
     .prepare(
-      `SELECT stations.id, stations.company_id, stations.methods, stations.zone_id, companies.timezone, companies.name AS company_name
+      `SELECT stations.id, stations.company_id, stations.methods, stations.zone_id, stations.site_id, companies.timezone, companies.name AS company_name
        FROM stations
        JOIN companies ON companies.id = stations.company_id
        WHERE stations.id = ? AND stations.status = 'online' AND companies.status = 'active'`,

@@ -197,10 +197,13 @@ export async function createEmployee(db, companyId, input) {
 export async function listStations(db, companyId) {
   const rows = await db
     .prepare(
-      `SELECT stations.id, stations.name, stations.status, stations.public_code, stations.location, stations.methods, stations.zone_id,
-              zones.name AS zone_name
+      `SELECT stations.id, stations.name, stations.status, stations.public_code, stations.location, stations.methods, stations.zone_id, stations.site_id,
+              zones.name AS zone_name,
+              COALESCE(sites.name, zone_sites.name) AS site_name
        FROM stations
        LEFT JOIN zones ON zones.id = stations.zone_id AND zones.company_id = stations.company_id
+       LEFT JOIN sites ON sites.id = stations.site_id AND sites.company_id = stations.company_id
+       LEFT JOIN sites AS zone_sites ON zone_sites.id = zones.site_id AND zone_sites.company_id = stations.company_id
        WHERE stations.company_id = ?
        ORDER BY stations.name`,
     )
@@ -213,10 +216,17 @@ export async function createStation(db, companyId, name, location) {
   const stationName = required(name, "Enter a station name.");
   const id = crypto.randomUUID();
   const code = randomToken().slice(0, 12);
+  let siteId = null;
+  try {
+    const { ensureMainSite } = await import("./access.js");
+    siteId = (await ensureMainSite(db, companyId)).id;
+  } catch (error) {
+    console.log(JSON.stringify({ event: "station_site_seed_failed", error: String(error?.message || error) }));
+  }
   await db.prepare(
-    `INSERT INTO stations (id, business_id, company_id, name, status, public_code, location, methods)
-     VALUES (?, ?, ?, ?, 'online', ?, ?, 'nfc,qr,pin,face')`,
-  ).bind(id, companyId, companyId, stationName, code, blank(location) ?? "Workplace").run();
+    `INSERT INTO stations (id, business_id, company_id, name, status, public_code, location, methods, site_id)
+     VALUES (?, ?, ?, ?, 'online', ?, ?, 'nfc,qr,pin,face', ?)`,
+  ).bind(id, companyId, companyId, stationName, code, blank(location) ?? "Workplace", siteId).run();
   return { id, code };
 }
 
@@ -501,14 +511,29 @@ export async function saveEmployeePay(db, companyId, employeeId, input) {
   ).bind(employeeId, companyId, payType, amount).run();
 }
 
-export async function monthlyReport(db, companyId, month, timeZone) {
-  const locked = await db.prepare("SELECT snapshot FROM payroll_runs WHERE company_id = ? AND month = ? AND status = 'finalised'").bind(companyId, month).first();
-  if (locked) return { ...JSON.parse(locked.snapshot), status: "finalised" };
+export async function monthlyReport(db, companyId, month, timeZone, options = {}) {
+  const siteId = options.siteId || null;
+  if (!siteId) {
+    const locked = await db.prepare("SELECT snapshot FROM payroll_runs WHERE company_id = ? AND month = ? AND status = 'finalised'").bind(companyId, month).first();
+    if (locked) return { ...JSON.parse(locked.snapshot), status: "finalised", siteId: null };
+  }
   const dates = monthDates(month);
   if (!dates.length) throw httpError("Choose a month.", 400, "month_invalid");
+  const eventsSql = siteId
+    ? `SELECT attendance_events.employee_id, attendance_events.event_type, attendance_events.occurred_at, attendance_events.work_date, attendance_events.station_id
+       FROM attendance_events
+       JOIN stations ON stations.id = attendance_events.station_id AND stations.company_id = attendance_events.company_id
+       WHERE attendance_events.company_id = ? AND attendance_events.work_date >= ? AND attendance_events.work_date <= ?
+         AND stations.site_id = ?`
+    : `SELECT employee_id, event_type, occurred_at, work_date, station_id
+       FROM attendance_events
+       WHERE company_id = ? AND work_date >= ? AND work_date <= ?`;
+  const eventsStmt = siteId
+    ? db.prepare(eventsSql).bind(companyId, dates[0], dates.at(-1), siteId)
+    : db.prepare(eventsSql).bind(companyId, dates[0], dates.at(-1));
   const [people, events, leave, pays] = await db.batch([
     db.prepare("SELECT id, first_name, last_name, employee_number FROM employees WHERE company_id = ? AND status = 'active' AND COALESCE(kind, 'employee') = 'employee' ORDER BY first_name").bind(companyId),
-    db.prepare("SELECT employee_id, event_type, occurred_at, work_date FROM attendance_events WHERE company_id = ? AND work_date >= ? AND work_date <= ?").bind(companyId, dates[0], dates.at(-1)),
+    eventsStmt,
     db.prepare("SELECT employee_id, starts_on, ends_on FROM leave_requests WHERE company_id = ? AND status = 'approved' AND ends_on >= ? AND starts_on <= ?").bind(companyId, dates[0], dates.at(-1)),
     db.prepare("SELECT employee_id, pay_type, amount_cents FROM employee_pay WHERE company_id = ?").bind(companyId),
   ]);
@@ -521,7 +546,12 @@ export async function monthlyReport(db, companyId, month, timeZone) {
     eventsByEmployee.set(event.employee_id, list);
   }
   const today = zonedNow(new Date(), timeZone).workDate;
-  const rows = (people.results ?? []).map((employee) => {
+  let peopleRows = people.results ?? [];
+  if (siteId) {
+    const activeIds = new Set(eventsByEmployee.keys());
+    peopleRows = peopleRows.filter((employee) => activeIds.has(employee.id));
+  }
+  const rows = peopleRows.map((employee) => {
     const away = new Set();
     for (const item of leave.results ?? []) {
       if (item.employee_id !== employee.id) continue;
@@ -545,7 +575,12 @@ export async function monthlyReport(db, companyId, month, timeZone) {
   } catch (error) {
     console.log(JSON.stringify({ event: "assignment_hours_failed", error: String(error?.message || error) }));
   }
-  return { month, status: "estimated", rows, policy, assignmentHours };
+  let siteName = null;
+  if (siteId) {
+    const site = await db.prepare("SELECT name FROM sites WHERE id = ? AND company_id = ?").bind(siteId, companyId).first();
+    siteName = site?.name || null;
+  }
+  return { month, status: "estimated", rows, policy, assignmentHours, siteId, siteName };
 }
 
 export async function finalisePayroll(db, companyId, month, timeZone) {

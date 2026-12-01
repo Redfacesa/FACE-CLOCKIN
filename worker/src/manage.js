@@ -273,9 +273,8 @@ export function accessPage({ user, credentials, error = "" }) {
 
 export function zonesPage({ user, sites = [], zones = [], stations = [], accessLog = [], notice = "", error = "" }) {
   const siteOptions = sites.map((site) => `<option value="${escapeHtml(site.id)}">${escapeHtml(site.name)}</option>`).join("");
-  const zoneOptions = zones.map((zone) => `<option value="${escapeHtml(zone.id)}">${escapeHtml(zone.site_name)} · ${escapeHtml(zone.name)}</option>`).join("");
   return app(user, "Sites & Zones", `
-    <header class="head"><div><p class="eyebrow">Clok It Access</p><h1>Sites & zones</h1><p class="muted">Permissions are who + where + when + what. Link a station to a zone for visitor entry. Workforce clocking still works when a station has no zone.</p></div></header>
+    <header class="head"><div><p class="eyebrow">Clok It Access</p><h1>Sites & zones</h1><p class="muted">Multi-site enterprise: every station belongs to a site. Link a zone for visitor entry. Reports and the attendance API can filter by site.</p></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
     <section class="split">
@@ -286,16 +285,25 @@ export function zonesPage({ user, sites = [], zones = [], stations = [], accessL
       <table><thead><tr><th>Site</th><th>Zone</th><th>Code</th><th>Status</th></tr></thead>
       <tbody>${zones.map((zone) => `<tr><td>${escapeHtml(zone.site_name)}</td><td>${escapeHtml(zone.name)}</td><td>${escapeHtml(zone.code || "")}</td><td>${escapeHtml(zone.status)}</td></tr>`).join("") || "<tr><td colspan='4'>No zones yet.</td></tr>"}</tbody></table>
     </section>
-    <section class="card"><h2>Station → zone</h2>
-      <table><thead><tr><th>Station</th><th>Current zone</th><th>Attach</th></tr></thead>
+    <section class="card"><h2>Station → site & zone</h2>
+      <table><thead><tr><th>Station</th><th>Site</th><th>Zone</th><th>Attach</th></tr></thead>
       <tbody>${stations.map((station) => {
-        const options = zones.map((zone) => `<option value="${escapeHtml(zone.id)}" ${station.zone_id === zone.id ? "selected" : ""}>${escapeHtml(zone.site_name)} · ${escapeHtml(zone.name)}</option>`).join("");
+        const zoneOptions = zones.map((zone) => `<option value="${escapeHtml(zone.id)}" ${station.zone_id === zone.id ? "selected" : ""}>${escapeHtml(zone.site_name)} · ${escapeHtml(zone.name)}</option>`).join("");
+        const siteSelect = sites.map((site) => `<option value="${escapeHtml(site.id)}" ${station.site_id === site.id ? "selected" : ""}>${escapeHtml(site.name)}</option>`).join("");
         return `<tr>
         <td>${escapeHtml(station.name)}</td>
+        <td>${escapeHtml(station.site_name || "Unassigned")}</td>
         <td>${escapeHtml(station.zone_name || "Workforce only")}</td>
-        <td><form method="post" action="/app/zones/station" class="row"><input type="hidden" name="stationId" value="${escapeHtml(station.id)}"><select name="zoneId"><option value="">Workforce only</option>${options}</select><button class="button quiet" type="submit">Save</button></form></td>
+        <td>
+          <form method="post" action="/app/zones/station" class="row">
+            <input type="hidden" name="stationId" value="${escapeHtml(station.id)}">
+            <select name="siteId"><option value="">Keep site</option>${siteSelect}</select>
+            <select name="zoneId"><option value="">Workforce only</option>${zoneOptions}</select>
+            <button class="button quiet" type="submit">Save</button>
+          </form>
+        </td>
       </tr>`;
-      }).join("") || "<tr><td colspan='3'>No stations.</td></tr>"}</tbody></table>
+      }).join("") || "<tr><td colspan='4'>No stations.</td></tr>"}</tbody></table>
     </section>
     <section class="card"><h2>Recent zone entries</h2>
       <table><thead><tr><th>When</th><th>Visitor</th><th>Zone</th><th>Station</th><th>Method</th></tr></thead>
@@ -497,21 +505,24 @@ export function jobDetailPage({ user, job, trail, employees = [], notice = "", e
     </section>`);
 }
 
-export function reportsPage({ user, report, month, locked = false, notice = "" }) {
+export function reportsPage({ user, report, month, locked = false, notice = "", sites = [], siteId = "" }) {
   if (locked) {
     return app(user, "Reports", `<header class="head"><div><h1>Monthly reports</h1><p class="muted">Monthly attendance and payroll reports are a subscription feature. This workspace does not include them.</p></div></header>`);
   }
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const policy = report.policy;
   const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
+  const siteQuery = siteId ? `&siteId=${encodeURIComponent(siteId)}` : "";
+  const siteOptions = [`<option value="">All sites</option>`, ...sites.map((site) => `<option value="${escapeHtml(site.id)}" ${siteId === site.id ? "selected" : ""}>${escapeHtml(site.name)}</option>`)].join("");
+  const scopeLabel = report.siteName ? ` · ${report.siteName}` : "";
   return app(user, "Reports", `
-    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(month)}</h1><p class="muted">${report.status === "finalised" ? "Finalised estimate. This snapshot is locked and is still not a wage payment." : "Estimated from attendance. It is not legally finalised payroll and no money is transferred."}</p></div>
-      <p class="row"><a class="button" href="/app/reports/export.html?month=${encodeURIComponent(month)}">Branded report</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}">PDF</a><a class="button quiet" href="/app/reports/export.csv?month=${encodeURIComponent(month)}">Excel</a></p></header>
+    <header class="head"><div><p class="eyebrow">Clok It Workforce</p><h1>${escapeHtml(month)}${escapeHtml(scopeLabel)}</h1><p class="muted">${report.status === "finalised" ? "Finalised estimate. This snapshot is locked and is still not a wage payment." : "Estimated from attendance. It is not legally finalised payroll and no money is transferred."}</p></div>
+      <p class="row"><a class="button" href="/app/reports/export.html?month=${encodeURIComponent(month)}${siteQuery}">Branded report</a><a class="button quiet" href="/app/reports/export.pdf?month=${encodeURIComponent(month)}${siteQuery}">PDF</a><a class="button quiet" href="/app/reports/export.csv?month=${encodeURIComponent(month)}${siteQuery}">Excel</a></p></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
     <section class="stats">${stat("People", report.rows.length)}${stat("Hours", hours.toFixed(1))}${stat("Late events", report.rows.reduce((sum, row) => sum + (row.lateMinutes > 0 ? 1 : 0), 0))}${stat("Absences", report.rows.reduce((sum, row) => sum + row.absences, 0))}${stat("Status", report.status)}</section>
     ${(report.assignmentHours || []).length ? `<section class="card"><h2>Hours by job</h2><table><thead><tr><th>Job</th><th>Employee</th><th>Hours</th></tr></thead><tbody>${report.assignmentHours.map((row) => `<tr><td>${escapeHtml(row.title)}${row.reference ? `<br><small class="muted">${escapeHtml(row.reference)}</small>` : ""}</td><td>${escapeHtml(row.subjectName || "")}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td></tr>`).join("")}</tbody></table></section>` : ""}
-    ${can(user.role, "reports") ? `<form method="post" action="/app/reports/email"><input type="hidden" name="month" value="${escapeHtml(month)}"><button class="button quiet" type="submit">Email this summary to ${escapeHtml(user.email || user.contact_email || "owner")}</button></form>` : ""}
-    <form method="get" action="/app/reports"><label>Month<input type="month" name="month" value="${escapeHtml(month)}"></label><button class="button quiet" type="submit">Open month</button></form>
+    ${can(user.role, "reports") ? `<form method="post" action="/app/reports/email"><input type="hidden" name="month" value="${escapeHtml(month)}"><input type="hidden" name="siteId" value="${escapeHtml(siteId)}"><button class="button quiet" type="submit">Email this summary to ${escapeHtml(user.email || user.contact_email || "owner")}</button></form>` : ""}
+    <form method="get" action="/app/reports"><label>Month<input type="month" name="month" value="${escapeHtml(month)}"></label><label>Site<select name="siteId">${siteOptions}</select></label><button class="button quiet" type="submit">Open month</button></form>
     <table class="card"><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late</th><th>Absent</th><th>Lunch</th><th>Early</th><th>Estimated net</th></tr></thead>
     <tbody>${report.rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${(row.workedMinutes / 60).toFixed(1)}</td><td>${(row.overtimeMinutes / 60).toFixed(1)}</td><td>${row.lateMinutes}m</td><td>${row.absences}</td><td>${row.lunchMinutes}m</td><td>${row.earlyMinutes}m</td><td>${row.configured ? escapeHtml(rands(row.net)) : "Rate not set"}</td></tr>`).join("") || "<tr><td>No employees.</td></tr>"}</tbody></table>
     <p class="muted">Hours are clocked pairs. A clock-out followed by another clock-in counts as lunch or a break. Extra break time is the portion beyond the company allowance. Overtime is time beyond the expected day. The default overtime multiplier is 1.5, in line with ordinary BCEA overtime, and this company can change it. Deductions run only when enabled here. They are estimates, not an authority to deduct from wages.</p>
@@ -550,10 +561,23 @@ export function billingPage({ user, subscription, used, notice = "" }) {
     </section>`);
 }
 
-export function settingsPage({ user, team, apiToken = "", notice = "", error = "", templateSummary = null }) {
+export function settingsPage({
+  user,
+  team,
+  apiToken = "",
+  notice = "",
+  error = "",
+  templateSummary = null,
+  webhooks = [],
+  webhookSecret = "",
+  webhookEvents = [],
+}) {
   const currentIndustry = user.industry_template || user.industry || "Other";
   const options = INDUSTRY_TEMPLATE_IDS.map((id) => `<option value="${escapeHtml(id)}" ${currentIndustry === id ? "selected" : ""}>${escapeHtml(id)}</option>`).join("");
   const pack = INDUSTRY_PACKS[currentIndustry] || INDUSTRY_PACKS.Other;
+  const eventChecks = (webhookEvents.length ? webhookEvents : ["attendance.clock_in", "attendance.clock_out", "access.zone_enter"])
+    .map((event) => `<label class="check"><input type="checkbox" name="events" value="${escapeHtml(event)}" checked> ${escapeHtml(event)}</label>`)
+    .join("");
   return app(user, "Settings", `
     <header class="head"><div><h1>Settings</h1></div></header>
     ${notice ? `<p class="muted">${escapeHtml(notice)}</p>` : ""}
@@ -579,7 +603,33 @@ export function settingsPage({ user, team, apiToken = "", notice = "", error = "
       </form>
     </section>` : ""}
     <h2>Connect an external system</h2>
-    <section class="card"><p class="muted">Send this token as Authorization: Bearer. It reads this company's attendance only.</p><p class="mono">${escapeHtml(apiToken)}</p><p class="mono">GET /api/v1/attendance?month=2026-11</p><p class="mono">POST /api/identify</p><p class="mono">POST /api/clock</p></section>
+    <section class="card">
+      <p class="muted">Send this token as Authorization: Bearer. Reads this company only.</p>
+      <p class="mono">${escapeHtml(apiToken)}</p>
+      <p class="mono">GET /api/v1/sites</p>
+      <p class="mono">GET /api/v1/attendance?month=2026-11</p>
+      <p class="mono">GET /api/v1/attendance?month=2026-11&amp;siteId=SITE_ID</p>
+      <p class="mono">POST /api/identify</p>
+      <p class="mono">POST /api/clock</p>
+    </section>
+    ${can(user.role, "settings") ? `<section class="card">
+      <p class="eyebrow">Phase 7 · Webhooks</p>
+      <h2>Outbound webhooks</h2>
+      <p class="muted">HTTPS endpoints receive signed JSON for clock and zone events. Verify header <span class="mono">X-ClokIt-Signature</span>.</p>
+      ${webhookSecret ? `<p class="muted">Save this signing secret now. It is shown once.</p><p class="mono">${escapeHtml(webhookSecret)}</p>` : ""}
+      <form method="post" action="/app/settings/webhooks">
+        <label>HTTPS URL<input name="url" type="url" required placeholder="https://example.com/hooks/clokit"></label>
+        <fieldset><legend>Events</legend>${eventChecks}</fieldset>
+        <button class="button" type="submit">Add webhook</button>
+      </form>
+      <table><thead><tr><th>URL</th><th>Events</th><th>Status</th><th></th></tr></thead>
+      <tbody>${webhooks.map((hook) => `<tr>
+        <td class="mono">${escapeHtml(hook.url)}</td>
+        <td>${escapeHtml((hook.events || []).join(", "))}</td>
+        <td>${escapeHtml(hook.status)}</td>
+        <td><form method="post" action="/app/settings/webhooks/delete"><input type="hidden" name="webhookId" value="${escapeHtml(hook.id)}"><button class="button quiet" type="submit">Remove</button></form></td>
+      </tr>`).join("") || "<tr><td colspan='4'>No webhooks yet.</td></tr>"}</tbody></table>
+    </section>` : ""}
     <table class="card"><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>${team.map((member) => `<tr><td>${escapeHtml(member.full_name)}</td><td>${escapeHtml(member.email)}</td><td>${escapeHtml(member.role)}</td></tr>`).join("")}</tbody></table>
     ${can(user.role, "settings") ? `<form method="post" action="/app/settings/team"><label>Name<input name="fullName" required></label><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="8" required></label>${user.role === "owner" ? `<label>Role<select name="role"><option value="manager">Manager</option><option value="admin">Admin</option></select></label>` : ""}<button class="button" type="submit">Add manager</button></form>` : ""}`);
 }

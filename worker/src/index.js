@@ -53,8 +53,16 @@ import {
   listZones,
   recentZoneEnters,
   returnAsset,
+  setStationSite,
   setStationZone,
 } from "./access.js";
+import {
+  createWebhook,
+  deleteWebhook,
+  listWebhooks,
+  scheduleWebhook,
+  supportedWebhookEvents,
+} from "./integrations.js";
 import {
   assignEmployee,
   assignmentHoursForMonth,
@@ -125,11 +133,11 @@ import {
 } from "./platform.js";
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const started = performance.now();
     const url = new URL(request.url);
     try {
-      const response = await route(request, env, url);
+      const response = await route(request, env, url, ctx);
       response.headers.set("server-timing", `app;dur=${Math.round(performance.now() - started)}`);
       return response;
     } catch (error) {
@@ -146,7 +154,7 @@ export default {
   },
 };
 
-async function route(request, env, url) {
+async function route(request, env, url, ctx) {
   if (url.pathname === "/assets/mail-mark.png" || url.pathname === "/assets/mail-logo.png") {
     const assets = await import("./brand-assets.js");
     const b64 = url.pathname.endsWith("mail-logo.png") ? assets.MAIL_LOGO_PNG_BASE64 : assets.MAIL_MARK_PNG_BASE64;
@@ -165,7 +173,7 @@ async function route(request, env, url) {
   if (url.pathname.startsWith("/verify/")) return verifyEmail(request, env, url);
   if (url.pathname === "/login") return login(request, env);
   if (url.pathname === "/logout" && request.method === "POST") return redirect("/", clearAllCookies());
-  if (url.pathname === "/app" || url.pathname.startsWith("/app/")) return dashboard(request, env, url);
+  if (url.pathname === "/app" || url.pathname.startsWith("/app/")) return dashboard(request, env, url, ctx);
   if (url.pathname.startsWith("/t/")) return html(credentialCardPage(decodeURIComponent(url.pathname.slice(3))));
   if (url.pathname.startsWith("/s/")) {
     const code = decodeURIComponent(url.pathname.slice(3));
@@ -182,9 +190,10 @@ async function route(request, env, url) {
     return json(await qrStatus(decodeURIComponent(url.pathname.slice("/api/qr/".length)), env));
   }
   if (url.pathname === "/api/v1/attendance" && request.method === "GET") return json(await apiAttendance(request, env, url));
+  if (url.pathname === "/api/v1/sites" && request.method === "GET") return json(await apiSites(request, env));
   if (url.pathname === "/api/identify" && request.method === "POST") return json(await identify(request, env));
-  if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env));
-  if (url.pathname.startsWith("/v/")) return phone(request, env, url);
+  if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env, ctx));
+  if (url.pathname.startsWith("/v/")) return phone(request, env, url, ctx);
   return json({ error: "Not found." }, 404);
 }
 
@@ -414,7 +423,7 @@ async function login(request, env) {
   }
 }
 
-async function dashboard(request, env, url) {
+async function dashboard(request, env, url, ctx) {
   const user = await currentUser(env.DB, await readSession(request, env.SESSION_SECRET));
   if (!user) return redirect("/login");
   const path = url.pathname;
@@ -618,7 +627,13 @@ async function dashboard(request, env, url) {
         if (path === "/app/zones/site") {
           await createSite(env.DB, user.company_id, form.name);
         } else if (path === "/app/zones/station") {
-          await setStationZone(env.DB, user.company_id, String(form.stationId || ""), form.zoneId || null);
+          const stationId = String(form.stationId || "");
+          if (form.zoneId) {
+            await setStationZone(env.DB, user.company_id, stationId, form.zoneId);
+          } else {
+            await setStationZone(env.DB, user.company_id, stationId, null);
+            if (form.siteId) await setStationSite(env.DB, user.company_id, stationId, form.siteId);
+          }
         } else if (path === "/app/zones") {
           await createZone(env.DB, user.company_id, { siteId: form.siteId, name: form.name, code: form.code });
         }
@@ -906,7 +921,9 @@ async function dashboard(request, env, url) {
     guard("reports");
     const subscription = await subscriptionFor(env.DB, user.company_id);
     const requested = url.searchParams.get("month") || local.workDate.slice(0, 7);
-    if (!hasFeature(subscription, "reports")) return html(reportsPage({ user, locked: true, month: requested, report: { rows: [], policy: {}, status: "estimated" } }));
+    const siteId = url.searchParams.get("siteId") || "";
+    const sites = await listSites(env.DB, user.company_id);
+    if (!hasFeature(subscription, "reports")) return html(reportsPage({ user, locked: true, month: requested, report: { rows: [], policy: {}, status: "estimated" }, sites, siteId }));
     if (path === "/app/reports/policy" && request.method === "POST") {
       guard("settings");
       if (!hasFeature(subscription, "payroll")) throw httpError("Payroll is not included on this subscription.", 402, "plan_feature");
@@ -923,16 +940,18 @@ async function dashboard(request, env, url) {
     if (path === "/app/reports/email" && request.method === "POST") {
       const form = await request.formData();
       const month = String(form.get("month") || requested);
-      const report = await monthlyReport(env.DB, user.company_id, month, user.timezone);
+      const mailSiteId = String(form.get("siteId") || siteId || "");
+      const report = await monthlyReport(env.DB, user.company_id, month, user.timezone, { siteId: mailSiteId || null });
       const to = user.email || user.contact_email;
       if (!to) throw httpError("No owner email on this account.", 400, "missing_email");
       const hours = report.rows.reduce((sum, row) => sum + row.workedMinutes, 0) / 60;
       const lateEvents = report.rows.reduce((sum, row) => sum + (row.lateMinutes > 0 ? 1 : 0), 0);
       const absences = report.rows.reduce((sum, row) => sum + row.absences, 0);
+      const siteQuery = mailSiteId ? `&siteId=${encodeURIComponent(mailSiteId)}` : "";
       await sendMonthlyReportEmail(env, {
         to,
         companyName: user.company_name,
-        periodLabel: `${month} · ${report.status}`,
+        periodLabel: `${month}${report.siteName ? ` · ${report.siteName}` : ""} · ${report.status}`,
         summaryRows: [
           ["People", String(report.rows.length)],
           ["Hours", hours.toFixed(1)],
@@ -940,11 +959,11 @@ async function dashboard(request, env, url) {
           ["Absences", String(absences)],
           ["Status", report.status],
         ],
-        reportUrl: `${url.origin}/app/reports?month=${encodeURIComponent(month)}`,
+        reportUrl: `${url.origin}/app/reports?month=${encodeURIComponent(month)}${siteQuery}`,
       });
-      return redirect(`/app/reports?month=${encodeURIComponent(month)}&mailed=1`);
+      return redirect(`/app/reports?month=${encodeURIComponent(month)}${siteQuery}&mailed=1`);
     }
-    const report = await monthlyReport(env.DB, user.company_id, requested, user.timezone);
+    const report = await monthlyReport(env.DB, user.company_id, requested, user.timezone, { siteId: siteId || null });
     if (path === "/app/reports/export.csv") {
       return new Response(reportCsv(report), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="attendance-${requested}.csv"` } });
     }
@@ -955,7 +974,7 @@ async function dashboard(request, env, url) {
       return new Response(reportHtml({ report, company: user.company_name }), { headers: { "content-type": "text/html; charset=utf-8" } });
     }
     const notice = url.searchParams.get("mailed") === "1" ? "Summary emailed to the owner address." : "";
-    return html(reportsPage({ user, report, month: requested, notice }));
+    return html(reportsPage({ user, report, month: requested, notice, sites, siteId }));
   }
   if (path === "/app/billing/checkout" && request.method === "POST") {
     guard("billing");
@@ -973,13 +992,12 @@ async function dashboard(request, env, url) {
       await saveCompany(env.DB, user.company_id, Object.fromEntries(await request.formData()));
       return redirect("/app/settings");
     }
-    const notice = url.searchParams.get("template") === "1" ? "Industry template applied." : "";
-    return html(settingsPage({
-      user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)),
-      team: await listTeam(env.DB, user.company_id),
-      apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
-      notice,
-    }));
+    const notice = url.searchParams.get("template") === "1"
+      ? "Industry template applied."
+      : url.searchParams.get("webhook") === "1"
+        ? "Webhook saved. Copy the signing secret below."
+        : "";
+    return html(await settingsView(env, request, user, { notice }));
   }
   if (path === "/app/settings/industry" && request.method === "POST") {
     guard("settings");
@@ -989,21 +1007,41 @@ async function dashboard(request, env, url) {
         actorUserId: user.id,
         forcePolicy: form.forcePolicy === "on",
       });
-      return html(settingsPage({
-        user: await currentUser(env.DB, await readSession(request, env.SESSION_SECRET)),
-        team: await listTeam(env.DB, user.company_id),
-        apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
+      return html(await settingsView(env, request, user, {
         notice: `${result.pack.label} template applied.`,
         templateSummary: result.summary,
       }));
     } catch (error) {
       if (!error.status) throw error;
-      return html(settingsPage({
-        user,
-        team: await listTeam(env.DB, user.company_id),
-        apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
-        error: error.message,
-      }), error.status);
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
+    }
+  }
+  if (path === "/app/settings/webhooks" && request.method === "POST") {
+    guard("settings");
+    try {
+      const form = await request.formData();
+      const created = await createWebhook(env.DB, user.company_id, {
+        url: form.get("url"),
+        events: form.getAll("events"),
+      });
+      return html(await settingsView(env, request, user, {
+        notice: "Webhook saved. Copy the signing secret below — it is shown once.",
+        webhookSecret: created.secret,
+      }));
+    } catch (error) {
+      if (!error.status) throw error;
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
+    }
+  }
+  if (path === "/app/settings/webhooks/delete" && request.method === "POST") {
+    guard("settings");
+    try {
+      const form = await request.formData();
+      await deleteWebhook(env.DB, user.company_id, String(form.get("webhookId") || ""));
+      return redirect("/app/settings");
+    } catch (error) {
+      if (!error.status) throw error;
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
     }
   }
   if (path === "/app/settings/team" && request.method === "POST") {
@@ -1014,7 +1052,7 @@ async function dashboard(request, env, url) {
       return redirect("/app/settings");
     } catch (error) {
       if (!error.status) throw error;
-      return html(settingsPage({ user, team: await listTeam(env.DB, user.company_id), error: error.message }), error.status);
+      return html(await settingsView(env, request, user, { error: error.message }), error.status);
     }
   }
 
@@ -1074,7 +1112,7 @@ async function identify(request, env) {
   return response;
 }
 
-async function clock(request, env) {
+async function clock(request, env, ctx) {
   const body = await request.json();
   const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET, env.FACE_INDEX);
   const kind = resolved.employee.kind || "employee";
@@ -1085,6 +1123,15 @@ async function clock(request, env) {
       employee: resolved.employee,
       station: resolved.station,
       method: body.method,
+    });
+    scheduleWebhook(ctx, env.DB, resolved.station.company_id, "access.zone_enter", {
+      action_id: recorded.id,
+      subject_id: resolved.employee.id,
+      station_id: resolved.station.id,
+      site_id: resolved.station.site_id || null,
+      zone_id: resolved.station.zone_id,
+      method: body.method,
+      occurred_at: recorded.occurred_at || new Date().toISOString(),
     });
     const now = zonedNow(new Date(), resolved.station.timezone);
     return {
@@ -1123,6 +1170,17 @@ async function clock(request, env) {
     token: resolved.token,
     now: { iso: new Date().toISOString(), workDate: now.workDate },
   });
+  const webhookType = recorded.event_type === "CLOCK_OUT" ? "attendance.clock_out" : "attendance.clock_in";
+  scheduleWebhook(ctx, env.DB, resolved.station.company_id, webhookType, {
+    attendance_event_id: recorded.id,
+    subject_id: resolved.employee.id,
+    station_id: resolved.station.id,
+    site_id: resolved.station.site_id || null,
+    method: recorded.method,
+    event_type: recorded.event_type,
+    work_date: recorded.work_date,
+    occurred_at: recorded.occurred_at,
+  });
   const hasFace = body.method === "face" || body.faceTicket
     ? true
     : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
@@ -1138,7 +1196,7 @@ async function clock(request, env) {
   };
 }
 
-async function phone(request, env, url) {
+async function phone(request, env, url, ctx) {
   const token = decodeURIComponent(url.pathname.slice(3));
   const challenge = await challengeStatus(env.DB, token);
   if (!challenge || challenge.consumed_at || Date.parse(challenge.expires_at) <= Date.now()) {
@@ -1158,13 +1216,24 @@ async function phone(request, env, url) {
         pin: form.get("pin"),
       });
       const now = zonedNow(new Date(), station?.timezone || "Africa/Johannesburg");
-      await recordAttendance(env.DB, {
+      const recorded = await recordAttendance(env.DB, {
         employee: resolved.employee,
         station: resolved.station,
         method: "qr",
         action,
         token,
         now: { iso: new Date().toISOString(), workDate: now.workDate },
+      });
+      const webhookType = recorded.event_type === "CLOCK_OUT" ? "attendance.clock_out" : "attendance.clock_in";
+      scheduleWebhook(ctx, env.DB, resolved.station.company_id, webhookType, {
+        attendance_event_id: recorded.id,
+        subject_id: resolved.employee.id,
+        station_id: resolved.station.id,
+        site_id: resolved.station.site_id || null,
+        method: recorded.method,
+        event_type: recorded.event_type,
+        work_date: recorded.work_date,
+        occurred_at: recorded.occurred_at,
       });
       const verb = action === "CLOCK_OUT" ? "Clock-out recorded" : "Clock-in recorded";
       return html(phonePage({ title: verb, body: `${resolved.employee.first_name}, your attendance is recorded. You can put the phone away.` }));
@@ -1182,8 +1251,59 @@ async function apiAttendance(request, env, url) {
   const company = await env.DB.prepare("SELECT name, timezone FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
   if (!company) throw httpError("That company is not active.", 404, "company_missing");
   const month = url.searchParams.get("month") || zonedNow(new Date(), company.timezone).workDate.slice(0, 7);
-  const report = await monthlyReport(env.DB, companyId, month, company.timezone);
-  return { company: company.name, month, status: report.status, employees: report.rows.map((row) => ({ name: row.name, number: row.number, hours: Number((row.workedMinutes / 60).toFixed(2)), overtimeHours: Number((row.overtimeMinutes / 60).toFixed(2)), lateMinutes: row.lateMinutes, absences: row.absences })) };
+  const siteId = url.searchParams.get("siteId") || null;
+  if (siteId) {
+    const site = await env.DB.prepare("SELECT id, name FROM sites WHERE id = ? AND company_id = ?").bind(siteId, companyId).first();
+    if (!site) throw httpError("That site was not found.", 404, "site_missing");
+  }
+  const report = await monthlyReport(env.DB, companyId, month, company.timezone, { siteId });
+  return {
+    company: company.name,
+    month,
+    siteId: report.siteId || null,
+    siteName: report.siteName || null,
+    status: report.status,
+    employees: report.rows.map((row) => ({
+      name: row.name,
+      number: row.number,
+      hours: Number((row.workedMinutes / 60).toFixed(2)),
+      overtimeHours: Number((row.overtimeMinutes / 60).toFixed(2)),
+      lateMinutes: row.lateMinutes,
+      absences: row.absences,
+    })),
+  };
+}
+
+async function apiSites(request, env) {
+  const companyId = await readApiCompany(env.SESSION_SECRET, request.headers.get("authorization"));
+  if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+  const company = await env.DB.prepare("SELECT name FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
+  if (!company) throw httpError("That company is not active.", 404, "company_missing");
+  const sites = await listSites(env.DB, companyId);
+  return {
+    company: company.name,
+    sites: sites.map((site) => ({ id: site.id, name: site.name, status: site.status })),
+  };
+}
+
+async function settingsView(env, request, user, extras = {}) {
+  let webhooks = [];
+  try {
+    webhooks = await listWebhooks(env.DB, user.company_id);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "webhook_settings_list_failed", error: String(error?.message || error) }));
+  }
+  return settingsPage({
+    user: extras.user || (await currentUser(env.DB, await readSession(request, env.SESSION_SECRET))) || user,
+    team: await listTeam(env.DB, user.company_id),
+    apiToken: await companyApiToken(env.SESSION_SECRET, user.company_id),
+    webhooks,
+    webhookEvents: supportedWebhookEvents(),
+    notice: extras.notice || "",
+    error: extras.error || "",
+    templateSummary: extras.templateSummary || null,
+    webhookSecret: extras.webhookSecret || "",
+  });
 }
 
 async function paystackCheckout(env, user, form, origin) {

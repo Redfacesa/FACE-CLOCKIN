@@ -166,11 +166,42 @@ export async function createZone(db, companyId, { siteId, name, code = "" }) {
 export async function setStationZone(db, companyId, stationId, zoneId) {
   const station = await db.prepare("SELECT id FROM stations WHERE id = ? AND company_id = ?").bind(stationId, companyId).first();
   if (!station) throw httpError("That station was not found.", 404, "station_missing");
+  let siteId = null;
   if (zoneId) {
-    const zone = await db.prepare("SELECT id FROM zones WHERE id = ? AND company_id = ? AND status = 'active'").bind(zoneId, companyId).first();
+    const zone = await db
+      .prepare("SELECT id, site_id FROM zones WHERE id = ? AND company_id = ? AND status = 'active'")
+      .bind(zoneId, companyId)
+      .first();
     if (!zone) throw httpError("That zone was not found.", 404, "zone_missing");
+    siteId = zone.site_id;
+  } else {
+    const existing = await db
+      .prepare("SELECT site_id FROM stations WHERE id = ? AND company_id = ?")
+      .bind(stationId, companyId)
+      .first();
+    siteId = existing?.site_id || (await ensureMainSite(db, companyId)).id;
   }
-  await db.prepare("UPDATE stations SET zone_id = ? WHERE id = ? AND company_id = ?").bind(zoneId || null, stationId, companyId).run();
+  await db
+    .prepare("UPDATE stations SET zone_id = ?, site_id = ? WHERE id = ? AND company_id = ?")
+    .bind(zoneId || null, siteId, stationId, companyId)
+    .run();
+}
+
+export async function setStationSite(db, companyId, stationId, siteId) {
+  const station = await db.prepare("SELECT id, zone_id FROM stations WHERE id = ? AND company_id = ?").bind(stationId, companyId).first();
+  if (!station) throw httpError("That station was not found.", 404, "station_missing");
+  const site = await db.prepare("SELECT id FROM sites WHERE id = ? AND company_id = ? AND status = 'active'").bind(siteId, companyId).first();
+  if (!site) throw httpError("That site was not found.", 404, "site_missing");
+  if (station.zone_id) {
+    const zone = await db
+      .prepare("SELECT site_id FROM zones WHERE id = ? AND company_id = ?")
+      .bind(station.zone_id, companyId)
+      .first();
+    if (zone && zone.site_id !== siteId) {
+      throw httpError("Clear the station zone before moving it to another site.", 400, "zone_site_mismatch");
+    }
+  }
+  await db.prepare("UPDATE stations SET site_id = ? WHERE id = ? AND company_id = ?").bind(siteId, stationId, companyId).run();
 }
 
 export async function listVisitors(db, companyId) {
