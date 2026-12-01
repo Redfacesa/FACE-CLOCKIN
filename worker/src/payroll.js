@@ -136,7 +136,7 @@ export function reportHtml({ report, company }) {
     body { margin:0; font-family:"Iowan Old Style",Palatino,"Palatino Linotype",Georgia,serif; color:var(--ink); background:var(--paper); }
     header { background:linear-gradient(145deg,#0c0b0a 0%,#1a1513 55%,#2a1214 100%); color:#f6f4f2; padding:40px 44px 36px; }
     .brand { display:flex; gap:12px; align-items:center; margin:0 0 22px; letter-spacing:.12em; font-size:13px; font-weight:650; font-family:ui-sans-serif,system-ui,sans-serif; }
-    .brand img { width:40px; height:40px; border-radius:10px; box-shadow:0 0 18px rgba(255,42,58,.45); }
+    .brand img { height:40px; width:auto; border-radius:0; box-shadow:none; background:transparent; }
     .brand em { color:var(--red); font-style:normal; }
     .brand small { display:block; margin-top:4px; letter-spacing:.16em; color:#8f8880; font-size:10px; font-weight:500; }
     h1 { margin:0 0 8px; font-size:34px; letter-spacing:-.03em; font-weight:600; }
@@ -151,7 +151,7 @@ export function reportHtml({ report, company }) {
     footer { padding:0 44px 40px; color:var(--muted); font-size:13px; line-height:1.5; }
   </style></head><body>
   <header>
-    <div class="brand"><img src="${BRAND.logoUrl}" width="40" height="40" alt="${escapeHtml(BRAND.product)}"><span>CLOK <em>IT</em><small>WORKFORCE REPORT</small></span></div>
+    <div class="brand"><img src="${BRAND.logoLargeUrl}" height="40" alt="${escapeHtml(BRAND.product)}"></div>
     <h1>${escapeHtml(company)}</h1>
     <p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. Built from clock events. This is not a wage payment.</p>
     <div class="meta"><div>People<strong>${report.rows.length}</strong></div><div>Hours<strong>${hours.toFixed(1)}</strong></div><div>Status<strong>${escapeHtml(report.status)}</strong></div></div>

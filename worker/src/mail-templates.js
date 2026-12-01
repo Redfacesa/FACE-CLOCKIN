@@ -2,7 +2,7 @@
 import { BRAND } from "./brand.js";
 
 const SITE = BRAND.siteUrl;
-const LOGO = BRAND.logoUrl;
+const LOGO = BRAND.logoLargeUrl;
 const FROM = BRAND.supportEmail;
 
 export function escapeHtml(value) {
@@ -35,7 +35,7 @@ export function mailShell({ preheader = "", title = BRAND.product, bodyHtml = ""
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="center" style="padding:28px 28px 8px;">
-                    <img src="${LOGO}" width="88" height="88" alt="${escapeAttr(BRAND.product)}" style="display:block;border:0;border-radius:20px;width:88px;height:88px;box-shadow:0 0 28px rgba(255,42,58,.35);">
+                    <img src="${LOGO}" width="160" height="131" alt="${escapeAttr(BRAND.product)}" style="display:block;border:0;width:160px;height:auto;background:transparent;">
                     <div style="margin-top:14px;font-family:'Avenir Next','Segoe UI',Arial,sans-serif;font-size:18px;letter-spacing:.04em;color:#f6f4f2;font-weight:700;">Clok <span style="color:#ff2a3a;">It</span></div>
                     <div style="margin-top:6px;font-family:'Avenir Next','Segoe UI',Arial,sans-serif;font-size:10px;letter-spacing:.16em;color:#b7b1ab;">${escapeHtml(BRAND.poweredBy)}</div>
                   </td>

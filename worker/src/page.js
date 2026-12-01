@@ -18,7 +18,7 @@ export function kioskPage(code) {
     main { max-width:1180px; margin:0 auto; padding:22px 22px 48px; }
     .term-bar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:22px; }
     .brand { display:flex; gap:12px; align-items:center; }
-    .brand img.r { width:40px; height:40px; border-radius:12px; object-fit:cover; box-shadow:0 0 18px rgba(255,42,58,.45); }
+    .brand img.r { height:40px; width:auto; border-radius:0; object-fit:contain; background:transparent; box-shadow:none; }
     .brand strong { display:block; letter-spacing:.14em; font-size:14px; }
     .brand em { color:#ff2a3a; font-style:normal; }
     .brand small, .foot { color:var(--muted); letter-spacing:.04em; }
@@ -54,7 +54,7 @@ export function kioskPage(code) {
 <body>
   <main>
     <header class="term-bar">
-      <div class="brand"><img class="r" src="/assets/mail-mark.png" width="40" height="40" alt="Clok It"><div><strong>CLOK <em>IT</em></strong><small>Powered by Red Face</small></div></div>
+      <div class="brand"><img class="r" src="/assets/mail-logo.png" height="40" alt="Clok It"></div>
       <div class="term-meta"><p class="ready"><span class="pulse"></span> System ready</p><div><strong id="clock">--:--</strong><span id="date">—</span></div></div>
     </header>
     <section id="home">

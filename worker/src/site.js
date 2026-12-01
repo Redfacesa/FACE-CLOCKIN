@@ -12,8 +12,8 @@ const publicStyle = `
   body { margin:0; color:var(--ink); background:radial-gradient(720px 260px at 0 0, rgba(255,42,58,.4), transparent 58%), radial-gradient(680px 240px at 100% 0, rgba(255,42,58,.22), transparent 60%), #070709; font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.5; }
   a { color:inherit; }
   header.top { position:sticky; top:0; z-index:4; display:flex; justify-content:space-between; gap:16px; align-items:center; padding:16px 5vw; background:rgba(7,7,9,.82); backdrop-filter:blur(18px); border-bottom:1px solid rgba(255,42,58,.28); }
-  .brand { display:flex; gap:10px; align-items:center; letter-spacing:.08em; font-size:14px; text-decoration:none; font-weight:650; }
-  .brand img { width:34px; height:34px; border-radius:10px; box-shadow:0 0 16px rgba(255,42,58,.45); display:block; }
+  .brand { display:flex; align-items:center; letter-spacing:.08em; font-size:14px; text-decoration:none; font-weight:650; gap:10px; }
+  .brand img { height:36px; width:auto; display:block; background:transparent; border-radius:0; box-shadow:none; }
   .brand small { display:block; letter-spacing:.16em; color:var(--muted); font-size:10px; margin-top:3px; font-weight:500; }
   .brand em { color:var(--red); font-style:normal; }
   nav { display:flex; gap:18px; align-items:center; }
@@ -88,10 +88,8 @@ const landingStyle = `
   body { margin:0; color:var(--ink); background:var(--bg); font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.45; overflow-x:hidden; }
   a { color:inherit; text-decoration:none; }
   .top { position:fixed; inset:0 0 auto; z-index:6; display:flex; justify-content:space-between; align-items:center; padding:18px 5vw; background:linear-gradient(180deg, rgba(7,7,9,.88), transparent); }
-  .brand { display:flex; gap:10px; align-items:center; letter-spacing:.1em; font-size:13px; font-weight:650; }
-  .brand img { width:36px; height:36px; border-radius:10px; box-shadow:0 0 18px rgba(255,42,58,.5); }
-  .brand em { color:var(--red); font-style:normal; }
-  .brand small { display:block; margin-top:3px; letter-spacing:.16em; color:var(--muted); font-size:9px; font-weight:500; }
+  .brand { display:flex; align-items:center; }
+  .brand img { height:42px; width:auto; display:block; background:transparent; }
   .nav { display:flex; gap:10px; align-items:center; }
   .btn { background:linear-gradient(180deg,#ff3144,#9f1224); color:#fff; border:0; border-radius:16px; padding:12px 18px; font:inherit; display:inline-block; box-shadow:0 0 20px rgba(255,42,58,.35); cursor:pointer; }
   .btn.quiet { background:transparent; border:1px solid rgba(255,255,255,.2); box-shadow:none; }
@@ -152,7 +150,7 @@ const landingStyle = `
 export function landingPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${BRAND.product}</title><style>${landingStyle}</style></head><body>
     <header class="top">
-      <a class="brand" href="/"><img src="${BRAND.logoUrl}" width="36" height="36" alt="${BRAND.product}"><span>CLOK <em>IT</em><small>${BRAND.poweredBy}</small></span></a>
+      <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="42" alt="${BRAND.product}"></a>
       <nav class="nav"><a class="btn quiet" href="/login">Login</a><a class="btn" href="/signup">Register</a></nav>
     </header>
     <section class="hero">
@@ -254,7 +252,7 @@ export function signupPage({ error = "", values = {} } = {}) {
     .review-box dt { color:var(--muted); } .review-box dd { margin:0; }
     .step-note { color:var(--muted); font-size:14px; }
   </style></head><body>
-    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em></span></a><nav><a class="btn quiet" href="/login">Business login</a></nav></header>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a><nav><a class="btn quiet" href="/login">Business login</a></nav></header>
     <main>
       <p class="kicker">Business onboarding</p>
       <h1>Register your business</h1>
@@ -360,7 +358,7 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
   .pay-box .spec li::before { content:""; width:6px; height:6px; margin-top:8px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); flex:0 0 auto; }
   .ok { color:#9be7b8; }
   </style></head><body>
-    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em></span></a></header>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a></header>
     <main>
       <p class="kicker">Application pipeline</p>
       <h1>${escapeHtml(user.company_name)}</h1>
@@ -390,7 +388,7 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
 
 export function adminGate({ sent = false, error = "", email = "info@redface.co.za" } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Platform admin</title><style>${publicStyle}</style></head><body>
-    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em></span></a><nav><a class="btn quiet" href="/login">Company login</a></nav></header>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a><nav><a class="btn quiet" href="/login">Company login</a></nav></header>
     <main>
       <p class="kicker">Platform only</p>
       <h1>Approve businesses</h1>
@@ -441,7 +439,7 @@ export function reviewPage({ applications, documentsByCompany, incidents = [], e
   .notice{padding:12px 14px;border:1px solid #2f6b45;background:#f3faf5;margin:0 0 18px}
   button:disabled{opacity:.45;cursor:not-allowed}
   </style></head><body>
-    <header class="top"><a class="brand" href="/admin"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em> REVIEW</span></a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
+    <header class="top"><a class="brand" href="/admin"><img src="${BRAND.logoLargeUrl}" height="36" alt="${BRAND.product}"></a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
     <main>
       <p class="kicker">Platform owner · ${escapeHtml(email)}</p>
       <h1>Business applications</h1>

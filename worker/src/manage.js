@@ -602,7 +602,7 @@ function labelState(state) {
 function app(user, title, body) {
   const links = NAV.filter(([, , action]) => can(user.role, action));
   return shell(`${title} · ${user.company_name}`, `<div class="app"><aside>
-      <a class="brand-lock" href="/app"><img src="${BRAND.logoUrl}" width="36" height="36" alt="${BRAND.product}"><span>${BRAND.productHtml}<small>WORKFORCE</small></span></a>
+      <a class="brand-lock" href="/app"><img src="${BRAND.logoLargeUrl}" height="40" alt="${BRAND.product}"></a>
       <strong>${escapeHtml(user.company_name)}</strong>
       <nav>${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav>
       <form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form>
@@ -615,7 +615,7 @@ function shell(title, body) {
     * { box-sizing: border-box; } body { margin:0; color:var(--ink); font-family: "Avenir Next", "Segoe UI", sans-serif; line-height:1.45; background:radial-gradient(700px 240px at 0 0, rgba(255,42,58,.35), transparent 60%), radial-gradient(640px 220px at 100% 0, rgba(255,42,58,.18), transparent 62%), var(--bg); }
     a { color: white; } .mark { letter-spacing:.16em; font-size:14px; margin:0; } .mark em { color:var(--red); font-style:normal; } .sub { letter-spacing:.22em; color:var(--muted); font-size:11px; margin:4px 0 18px; }
     .brand-lock { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; margin:0 0 18px; letter-spacing:.08em; font-size:13px; font-weight:650; }
-    .brand-lock img { width:36px; height:36px; border-radius:10px; box-shadow:0 0 16px rgba(255,42,58,.4); }
+    .brand-lock img { height:40px; width:auto; display:block; background:transparent; border-radius:0; box-shadow:none; }
     .brand-lock span { display:grid; gap:3px; } .brand-lock em { color:var(--red); font-style:normal; }
     .brand-lock small { letter-spacing:.16em; color:var(--muted); font-size:10px; font-weight:500; }
     .app { display:grid; grid-template-columns:250px 1fr; min-height:100vh; } aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:28px 22px; }
