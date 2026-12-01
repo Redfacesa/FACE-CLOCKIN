@@ -1,0 +1,37 @@
+---
+description: Official Clok It product doctrine — proof-of-action platform; no feature work that conflicts with docs/CLOKIT-PRODUCT-DOCTRINE.md
+alwaysApply: true
+---
+
+# Clok It product doctrine (locked)
+
+Canonical reference: `docs/CLOKIT-PRODUCT-DOCTRINE.md`
+
+## Positioning
+
+Clok It is an **identity-powered proof-of-action** platform: the right person, the right permission, the right action, verifiable evidence. It is not “attendance with face” as the end state.
+
+Product name: **Clok It**. Site: **tryclockin.co.za**. Company: **Red Face (Pty) Ltd**.
+
+## Product families (one platform)
+
+- **Workforce** (first): people, shifts, assignments, projects, jobs, reports
+- **Access**: visitors, contractors, zones, multi-site permissions, event credentials
+- **Verify**: custody, handovers, approvals, completion records
+
+## Non-negotiables
+
+1. **Hybrid verification:** face, QR, NFC, PIN. Face is optional high-assurance, not the only method.
+2. **Tenant isolation:** no cross-company biometric search or shared face gallery.
+3. **Preserve working face UX:** red detection pointers, green on success; do not replace without explicit approval.
+4. **Phase 4 model is connected:** Assignment → Action → Evidence → Approval → Outcome. Do not ship these as isolated features.
+5. **Audit is append-only:** corrections are new events; never silently rewrite historical evidence.
+6. **POPIA:** biometric templates are sensitive special personal information even without original photos.
+
+## Implementation gate
+
+`docs/CLOKIT-PRODUCT-DOCTRINE.md` locks **direction**, not a blank cheque to build Phase 4+. Do not implement Assignment/Action/Evidence/Approval schema, Access modules, or Verify modules unless the user explicitly authorises that implementation work.
+
+## Before any new feature
+
+Map it to Workforce, Access, or Verify (or reject as out of bounds). State which of Assignment / Action / Evidence / Approval / Outcome it touches. Prefer extending the shared identity engine over creating a parallel product silo.

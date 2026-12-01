@@ -2,7 +2,7 @@ import { adminGate, holdPage, landingPage, reviewPage, signupPage } from "./site
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { adminCookie, can, clearAllCookies, clearAdminCookie, companyApiToken, openToken, readAdminSession, readApiCompany, readSession, sessionCookie, signSession } from "./auth.js";
 import { METHODS, zonedNow, publicEmployee } from "./clock.js";
-import { randomToken } from "./crypto.js";
+import { issueFaceTicket, randomToken } from "./crypto.js";
 import {
   challengeStatus,
   confirmChallenge,
@@ -111,6 +111,17 @@ export default {
 };
 
 async function route(request, env, url) {
+  if (url.pathname === "/assets/mail-mark.png" || url.pathname === "/assets/mail-logo.png") {
+    const assets = await import("./brand-assets.js");
+    const b64 = url.pathname.endsWith("mail-logo.png") ? assets.MAIL_LOGO_PNG_BASE64 : assets.MAIL_MARK_PNG_BASE64;
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return new Response(bytes, {
+      headers: {
+        "content-type": "image/png",
+        "cache-control": "public, max-age=86400",
+      },
+    });
+  }
   if (url.pathname === "/") return html(landingPage(), 200, "public, max-age=300");
   if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return platformReview(request, env, url);
   if (url.pathname === "/signup") return signup(request, env, url);
@@ -162,7 +173,7 @@ async function signup(request, env, url) {
     try {
       await sendVerificationEmail(env, { to: String(values.email), companyName: String(values.companyName), link });
     } catch (error) {
-      warning = error.message || "The account was created, but the verification email could not be sent.";
+      warning = error.message || "The account was created, but the verification email could not be sent. Use the on-page link below.";
     }
     try {
       await sendSignupAlert(env, {
@@ -175,7 +186,7 @@ async function signup(request, env, url) {
     } catch (error) {
       warning = warning || error.message || "The application was saved, but the admin email could not be sent.";
     }
-    return html(pendingPage({ email: String(values.email), warning }));
+    return html(pendingPage({ email: String(values.email), warning, verifyLink: link }));
   } catch (error) {
     if (!error.status) throw error;
     return html(signupPage({ error: error.message, values }), error.status);
@@ -188,11 +199,13 @@ async function resendVerification(request, env, url) {
   if (owner && !owner.activated_at) {
     const company = await env.DB.prepare("SELECT name FROM companies WHERE id = ?").bind(owner.company_id).first();
     const token = await issueVerification(env.DB, owner.id, owner.company_id);
+    const link = `${url.origin}/verify/${token}`;
     try {
-      await sendVerificationEmail(env, { to: email, companyName: company?.name ?? "your company", link: `${url.origin}/verify/${token}` });
+      await sendVerificationEmail(env, { to: email, companyName: company?.name ?? "your company", link });
     } catch (error) {
-      return html(pendingPage({ email, warning: error.message || "The email could not be sent." }));
+      return html(pendingPage({ email, warning: error.message || "The email could not be sent. Use the on-page link below.", verifyLink: link }));
     }
+    return html(pendingPage({ email, verifyLink: link }));
   }
   return html(pendingPage({ email }));
 }
@@ -447,6 +460,7 @@ async function dashboard(request, env, url) {
   if (faceMatch && request.method === "POST") {
     guard("face");
     const body = await request.json();
+    if (body.consent !== true) throw httpError("Confirm biometric consent before saving a face template.", 400, "consent_required");
     await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
     return json({ ok: true });
   }
@@ -650,19 +664,31 @@ async function qrStatus(token, env) {
 
 async function identify(request, env) {
   const body = await request.json();
-  const resolved = await resolveEmployee(env.DB, body);
+  const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET);
   const latest = await latestEvent(env.DB, resolved.employee.id, resolved.station.company_id);
   const local = latest ? zonedNow(new Date(latest.occurred_at), resolved.station.timezone) : null;
-  return {
-    employee: publicEmployee(resolved.employee),
+  const hasFace = body.method === "face" ? true : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
+  const response = {
+    employee: publicEmployee(resolved.employee, { hasFace }),
     suggestedAction: latest?.event_type === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN",
     sinceLabel: local ? local.timeLabel : null,
   };
+  if (body.method === "face") {
+    response.faceTicket = await issueFaceTicket(env.SESSION_SECRET, {
+      employeeId: resolved.employee.id,
+      stationId: resolved.station.id,
+      companyId: resolved.station.company_id,
+      distance: resolved.faceMatch?.distance ?? null,
+    });
+    if (resolved.faceMatch?.matchMs != null) response.matchMs = resolved.faceMatch.matchMs;
+    if (resolved.faceMatch?.gallery != null) response.gallery = resolved.faceMatch.gallery;
+  }
+  return response;
 }
 
 async function clock(request, env) {
   const body = await request.json();
-  const resolved = await resolveEmployee(env.DB, body);
+  const resolved = await resolveEmployee(env.DB, body, env.SESSION_SECRET);
   if (body.method === "qr") {
     if (!body.pin) throw httpError("Enter the employee PIN. A QR pass does not record attendance by itself.", 401, "pin_required");
     const pinCheck = await resolveEmployee(env.DB, {
@@ -670,7 +696,7 @@ async function clock(request, env) {
       stationId: body.stationId,
       employeeId: resolved.employee.id,
       pin: body.pin,
-    });
+    }, env.SESSION_SECRET);
     if (pinCheck.employee.id !== resolved.employee.id) throw httpError("That PIN does not match this pass.", 401, "pin_rejected");
   }
   const now = zonedNow(new Date(), resolved.station.timezone);
@@ -683,8 +709,11 @@ async function clock(request, env) {
     token: resolved.token,
     now: { iso: new Date().toISOString(), workDate: now.workDate },
   });
+  const hasFace = body.method === "face" || body.faceTicket
+    ? true
+    : await employeeHasFace(env.DB, resolved.station.company_id, resolved.employee.id);
   return {
-    employee: publicEmployee(resolved.employee),
+    employee: publicEmployee(resolved.employee, { hasFace }),
     businessName: resolved.station.company_name,
     eventType: recorded.event_type,
     method: recorded.method,

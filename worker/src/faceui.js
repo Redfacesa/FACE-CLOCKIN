@@ -713,7 +713,11 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           try {
             const extra = window.faceRequest?.() ?? {};
             const body = enroll
-              ? { samples: captured.map(({ pose, descriptor: value }) => ({ pose, descriptor: value })), ...extra }
+              ? {
+                  samples: captured.map(({ pose, descriptor: value }) => ({ pose, descriptor: value })),
+                  consent: document.querySelector("#face-consent")?.checked === true,
+                  ...extra,
+                }
               : { descriptor, method: "face", ...extra };
             const payload = await postJson(${JSON.stringify(postUrl)}, body, enroll ? 12000 : ${API_TIMEOUT_MS});
             if (!enroll && !payload?.employee?.firstName) throw new Error(MSG.unknown);

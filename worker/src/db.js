@@ -1,5 +1,5 @@
 import { classifyFace, suggestedAction } from "./clock.js";
-import { lookupKey, verifySecret } from "./crypto.js";
+import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
 
 export async function kioskSnapshot(db, code) {
   const station = await db
@@ -55,7 +55,7 @@ function stationAllows(station, method) {
   }
 }
 
-export async function resolveEmployee(db, { method, stationId, employeeId, employeeNumber, pin, cardUid, token, descriptor }) {
+export async function resolveEmployee(db, { method, stationId, employeeId, employeeNumber, pin, cardUid, token, descriptor, faceTicket }, sessionSecret = "") {
   const station = await db
     .prepare(
       `SELECT stations.id, stations.company_id, stations.methods, companies.timezone, companies.name AS company_name
@@ -110,12 +110,37 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
   }
 
   if (method === "face") {
+    if (faceTicket) {
+      const claims = await verifyFaceTicket(sessionSecret, faceTicket);
+      if (!claims || claims.stationId !== station.id || claims.companyId !== station.company_id) {
+        throw httpError("Face verification expired. Look at the camera again.", 401, "face_ticket_rejected");
+      }
+      return {
+        employee: await activeEmployee(db, claims.employeeId, station.company_id),
+        station,
+        faceMatch: { reusedTicket: true, distance: claims.distance ?? null },
+      };
+    }
+    const started = Date.now();
     const rows = await db.prepare("SELECT employee_id, descriptor FROM face_templates WHERE company_id = ? AND status = 'active'").bind(station.company_id).all();
     const templates = (rows.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
     const verdict = classifyFace(descriptor, templates);
+    const matchMs = Date.now() - started;
+    console.log(JSON.stringify({
+      event: "face_match",
+      companyId: station.company_id,
+      stationId: station.id,
+      gallery: templates.length,
+      status: verdict.status,
+      matchMs,
+    }));
     if (verdict.status === "low_confidence") throw httpError("Try again. Look straight at the camera.", 401, "face_low_confidence");
     if (verdict.status !== "match") throw httpError("Face not recognised.", 401, "face_rejected");
-    return { employee: await activeEmployee(db, verdict.employeeId, station.company_id), station };
+    return {
+      employee: await activeEmployee(db, verdict.employeeId, station.company_id),
+      station,
+      faceMatch: { reusedTicket: false, distance: verdict.distance, matchMs, gallery: templates.length },
+    };
   }
 
   throw httpError("Choose NFC, QR, face, or PIN.", 400, "method_rejected");

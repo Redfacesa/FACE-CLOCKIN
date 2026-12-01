@@ -1,3 +1,4 @@
+import { BRAND } from "./brand.js";
 import { INDUSTRIES } from "./platform.js";
 import { PACKAGE_INCLUDES, PRICING, packageIncludesHtml, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
@@ -11,9 +12,9 @@ const publicStyle = `
   body { margin:0; color:var(--ink); background:radial-gradient(720px 260px at 0 0, rgba(255,42,58,.4), transparent 58%), radial-gradient(680px 240px at 100% 0, rgba(255,42,58,.22), transparent 60%), #070709; font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.5; }
   a { color:inherit; }
   header.top { position:sticky; top:0; z-index:4; display:flex; justify-content:space-between; gap:16px; align-items:center; padding:16px 5vw; background:rgba(7,7,9,.82); backdrop-filter:blur(18px); border-bottom:1px solid rgba(255,42,58,.28); }
-  .brand { display:flex; gap:10px; align-items:center; letter-spacing:.16em; font-size:13px; text-decoration:none; }
-  .brand b { width:34px; height:34px; display:grid; place-items:center; border-radius:10px; background:var(--red); box-shadow:0 0 16px rgba(255,42,58,.6); }
-  .brand small { display:block; letter-spacing:.16em; color:var(--muted); font-size:10px; margin-top:3px; }
+  .brand { display:flex; gap:10px; align-items:center; letter-spacing:.08em; font-size:14px; text-decoration:none; font-weight:650; }
+  .brand img { width:34px; height:34px; border-radius:10px; box-shadow:0 0 16px rgba(255,42,58,.45); display:block; }
+  .brand small { display:block; letter-spacing:.16em; color:var(--muted); font-size:10px; margin-top:3px; font-weight:500; }
   .brand em { color:var(--red); font-style:normal; }
   nav { display:flex; gap:18px; align-items:center; }
   nav a { text-decoration:none; color:var(--muted); }
@@ -82,14 +83,14 @@ const publicStyle = `
 `;
 
 export function landingPage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Try Clock In</title><style>${publicStyle}</style></head><body>
-    <header class="top"><a class="brand" href="/"><b>R</b><span>TRY <em>CLOCK IN</em><small>POWERED BY REDFACE</small></span></a><nav><a href="#how">How it works</a><a href="#security">Security</a><a href="#pricing">Pricing</a><a class="btn quiet" href="/login">Business login</a><a class="btn" href="/signup">Register your business</a></nav></header>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${BRAND.product}</title><style>${publicStyle}</style></head><body>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em><small>${BRAND.poweredBy}</small></span></a><nav><a href="#how">How it works</a><a href="#security">Security</a><a href="#pricing">Pricing</a><a class="btn quiet" href="/login">Business login</a><a class="btn" href="/signup">Register your business</a></nav></header>
     <main>
       <section class="hero">
         <div>
           <p class="status"><span class="pulse"></span> BIOMETRIC STACK · ONLINE</p>
           <h1>Your workforce. Accounted for. In real time.</h1>
-          <p class="lead">Face match, NFC, QR passes, stations, hours and payroll-ready records in one Red Face control plane. Built for South Africa and international teams.</p>
+          <p class="lead">${BRAND.tagline}. Face match, NFC, QR, stations, hours and payroll-ready records in one configurable identity engine. Built for South Africa and international teams.</p>
           <div class="actions"><a class="btn" href="/signup">Register your business</a><a class="btn quiet" href="#pricing">View pricing</a></div>
           <div class="methods">
             <article class="method"><span>Biometric</span><strong>Face</strong><p>Live match at the station.</p></article>
@@ -247,7 +248,7 @@ export function signupPage({ error = "", values = {} } = {}) {
     .review-box dt { color:var(--muted); } .review-box dd { margin:0; }
     .step-note { color:var(--muted); font-size:14px; }
   </style></head><body>
-    <header class="top"><a class="brand" href="/">TRY CLOCK IN</a><nav><a class="btn quiet" href="/login">Business login</a></nav></header>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em></span></a><nav><a class="btn quiet" href="/login">Business login</a></nav></header>
     <main>
       <p class="kicker">Business onboarding</p>
       <h1>Register your business</h1>
@@ -353,7 +354,7 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
   .pay-box .spec li::before { content:""; width:6px; height:6px; margin-top:8px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); flex:0 0 auto; }
   .ok { color:#9be7b8; }
   </style></head><body>
-    <header class="top"><a class="brand" href="/">TRY CLOCK IN</a></header>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em></span></a></header>
     <main>
       <p class="kicker">Application pipeline</p>
       <h1>${escapeHtml(user.company_name)}</h1>
@@ -383,7 +384,7 @@ export function holdPage({ user, documents = [], notice = "", pricing = PRICING,
 
 export function adminGate({ sent = false, error = "", email = "info@redface.co.za" } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Platform admin</title><style>${publicStyle}</style></head><body>
-    <header class="top"><a class="brand" href="/">TRY CLOCK IN</a><nav><a class="btn quiet" href="/login">Company login</a></nav></header>
+    <header class="top"><a class="brand" href="/"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em></span></a><nav><a class="btn quiet" href="/login">Company login</a></nav></header>
     <main>
       <p class="kicker">Platform only</p>
       <h1>Approve businesses</h1>
@@ -434,7 +435,7 @@ export function reviewPage({ applications, documentsByCompany, incidents = [], e
   .notice{padding:12px 14px;border:1px solid #2f6b45;background:#f3faf5;margin:0 0 18px}
   button:disabled{opacity:.45;cursor:not-allowed}
   </style></head><body>
-    <header class="top"><a class="brand" href="/admin">TRY CLOCK IN REVIEW</a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
+    <header class="top"><a class="brand" href="/admin"><img src="${BRAND.logoUrl}" width="34" height="34" alt="${BRAND.product}"><span>CLOK <em>IT</em> REVIEW</span></a><nav><a class="btn quiet" href="/login">Company workspace</a><form method="post" action="/admin/logout" style="display:inline"><button class="btn quiet" type="submit">Sign out of admin</button></form></nav></header>
     <main>
       <p class="kicker">Platform owner · ${escapeHtml(email)}</p>
       <h1>Business applications</h1>

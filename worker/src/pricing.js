@@ -1,4 +1,4 @@
-/** Business commercial terms for Try Clock In / Red Face. Amounts for Paystack are in ZAR cents. */
+/** Business commercial terms for Clok It / Red Face. Amounts for Paystack are in ZAR cents. */
 export const PRICING = {
   setupZarCents: 1_500_000,
   setupZar: "R15,000",

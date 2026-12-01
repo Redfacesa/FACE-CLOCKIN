@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hashSecret, verifySecret } from "./crypto.js";
-import { matchFace, suggestedAction } from "./clock.js";
+import { classifyFace, matchFace, publicEmployee, suggestedAction } from "./clock.js";
+import { hashSecret, issueFaceTicket, verifyFaceTicket, verifySecret } from "./crypto.js";
 
 test("a later tap offers clock-out only after a clock-in", () => {
   assert.equal(suggestedAction(null), "CLOCK_IN");
@@ -26,6 +26,47 @@ test("a face matches its own template and rejects a different one", () => {
   assert.equal(matchFace(samePersonOnPhone, [{ employeeId: "james", descriptor: james }]), "james");
   const farImpostor = james.map((value, index) => value + (index === 0 ? 0.62 : 0));
   assert.equal(matchFace(farImpostor, [{ employeeId: "james", descriptor: james }]), null);
+});
+
+test("classifyFace marks close twins as low confidence instead of a match", () => {
+  const james = Array.from({ length: 128 }, (_, index) => (index % 2 === 0 ? 0.12 : -0.08));
+  const nearTwin = james.map((value, index) => value + (index === 0 ? 0.05 : 0));
+  const verdict = classifyFace(james, [
+    { employeeId: "james", descriptor: james },
+    { employeeId: "jordan", descriptor: nearTwin },
+  ]);
+  assert.equal(verdict.status, "low_confidence");
+  assert.equal(verdict.employeeId, null);
+});
+
+test("classifyFace allows a slightly looser threshold when only one employee is enrolled", () => {
+  const only = Array.from({ length: 128 }, (_, index) => index * 0.001);
+  const probe = only.map((value, index) => value + (index === 0 ? 0.48 : 0));
+  const alone = classifyFace(probe, [{ employeeId: "only", descriptor: only }]);
+  assert.equal(alone.status, "match");
+  assert.equal(alone.employeeId, "only");
+});
+
+test("publicEmployee reports face from templates flag, not dead face_object_key", () => {
+  const row = { id: "1", first_name: "Ada", last_name: "Lovelace", role_title: "Engineer", pin_hash: null, nfc_hash: null, face_object_key: null };
+  assert.equal(publicEmployee(row).methods.face, false);
+  assert.equal(publicEmployee(row, { hasFace: true }).methods.face, true);
+});
+
+test("face tickets verify within window and reject tampering", async () => {
+  const secret = "test-session-secret";
+  const ticket = await issueFaceTicket(secret, {
+    employeeId: "emp-1",
+    stationId: "st-1",
+    companyId: "co-1",
+    distance: 0.21,
+  });
+  const claims = await verifyFaceTicket(secret, ticket);
+  assert.equal(claims.employeeId, "emp-1");
+  assert.equal(claims.stationId, "st-1");
+  assert.equal(claims.companyId, "co-1");
+  assert.equal(await verifyFaceTicket("other-secret", ticket), null);
+  assert.equal(await verifyFaceTicket(secret, `${ticket}x`), null);
 });
 
 test("pin hashes verify the same secret and reject another", async () => {

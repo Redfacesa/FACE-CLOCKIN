@@ -138,14 +138,14 @@ export function reportHtml({ report, company }) {
     th { text-align:left; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#666; border-bottom:2px solid #111; }
     td { padding:12px 8px; border-bottom:1px solid #eee; }
     small { color:#666; }
-  </style></head><body><header><p>TRY <em>CLOCK IN</em></p><h1>${escapeHtml(company)}</h1><p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. This is not a wage payment.</p></header><main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td>No employees.</td></tr>"}</tbody></table></main></body></html>`;
+  </style></head><body><header><p>CLOK <em>IT</em></p><h1>${escapeHtml(company)}</h1><p>${escapeHtml(report.month)} · ${escapeHtml(report.status)} estimate. This is not a wage payment.</p></header><main><table><thead><tr><th>Employee</th><th>Hours</th><th>Overtime</th><th>Late min</th><th>Absent</th><th>Estimated net</th></tr></thead><tbody>${rows || "<tr><td>No employees.</td></tr>"}</tbody></table></main></body></html>`;
 }
 
 function escapeHtml(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-export function reportPdf(report, company = "Try Clock In") {
+export function reportPdf(report, company = "Clok It") {
   const lines = [
     `${company}  ${report.month}  ${report.status}`,
     "Estimated attendance and payroll. This is not a wage payment.",

@@ -18,7 +18,7 @@ export function kioskPage(code) {
     main { max-width:1180px; margin:0 auto; padding:22px 22px 48px; }
     .term-bar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:22px; }
     .brand { display:flex; gap:12px; align-items:center; }
-    .r { width:42px; height:42px; display:grid; place-items:center; border-radius:12px; background:#ff2a3a; color:#fff; font-weight:700; box-shadow:0 0 18px rgba(255,42,58,.65); }
+    .brand img.r { width:40px; height:40px; border-radius:12px; object-fit:cover; box-shadow:0 0 18px rgba(255,42,58,.45); }
     .brand strong { display:block; letter-spacing:.14em; font-size:14px; }
     .brand em { color:#ff2a3a; font-style:normal; }
     .brand small, .foot { color:var(--muted); letter-spacing:.04em; }
@@ -54,7 +54,7 @@ export function kioskPage(code) {
 <body>
   <main>
     <header class="term-bar">
-      <div class="brand"><span class="r">R</span><div><strong>TRY <em>CLOCK IN</em></strong><small>Powered by RedFace</small></div></div>
+      <div class="brand"><img class="r" src="/assets/mail-mark.png" width="40" height="40" alt="Clok It"><div><strong>CLOK <em>IT</em></strong><small>Powered by Red Face</small></div></div>
       <div class="term-meta"><p class="ready"><span class="pulse"></span> System ready</p><div><strong id="clock">--:--</strong><span id="date">—</span></div></div>
     </header>
     <section id="home">
@@ -132,7 +132,7 @@ export function kioskPage(code) {
       pickIntent.classList.remove("hidden");
       pickMethod.classList.add("hidden");
       document.querySelector("#home-error").textContent = "";
-      if (brandLine) brandLine.innerHTML = 'TRY <em>CLOCK IN</em>';
+      if (brandLine) brandLine.innerHTML = 'CLOK <em>IT</em>';
     }
     function showHome() { readyForNext(); }
     function showMethods(intent) {
@@ -142,7 +142,7 @@ export function kioskPage(code) {
       pickIntent.classList.add("hidden");
       pickMethod.classList.remove("hidden");
       intentLabel.textContent = leaving ? "Choose how to clock out" : "Choose how to clock in";
-      if (brandLine) brandLine.innerHTML = leaving ? 'TRY <em>CLOCK OUT</em>' : 'TRY <em>CLOCK IN</em>';
+      if (brandLine) brandLine.innerHTML = leaving ? 'CLOK <em>OUT</em>' : 'CLOK <em>IN</em>';
       document.querySelector("#home-error").textContent = "";
       armIdle(45000);
     }
@@ -385,7 +385,14 @@ export function kioskPage(code) {
         const action = chosenAction(payload.suggestedAction);
         let result;
         try {
-          result = await api("/api/clock", { method: "face", stationId: state.station.id, descriptor, action });
+          result = await api("/api/clock", {
+            method: "face",
+            stationId: state.station.id,
+            action,
+            ...(payload.faceTicket
+              ? { faceTicket: payload.faceTicket }
+              : { descriptor }),
+          });
         } catch (error) {
           const message = String(error?.message || "");
           if (/already clocked in/i.test(message)) throw new Error("You are already clocked in.");

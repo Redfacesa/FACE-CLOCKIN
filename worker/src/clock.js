@@ -85,7 +85,7 @@ export function initials(firstName, lastName) {
   return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
 }
 
-export function publicEmployee(row) {
+export function publicEmployee(row, { hasFace = null } = {}) {
   return {
     id: row.id,
     firstName: row.first_name,
@@ -95,7 +95,7 @@ export function publicEmployee(row) {
     methods: {
       pin: Boolean(row.pin_hash),
       nfc: Boolean(row.nfc_hash),
-      face: Boolean(row.face_object_key),
+      face: hasFace == null ? Boolean(row.face_object_key) : Boolean(hasFace),
       qr: true,
     },
   };

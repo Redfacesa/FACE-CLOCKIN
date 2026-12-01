@@ -1,25 +1,24 @@
-import { connect } from "cloudflare:sockets";
+import { BRAND } from "./brand.js";
+import {
+  adminLinkMailHtml,
+  escapeHtml,
+  signupAlertMailHtml,
+  verificationMailHtml,
+} from "./mail-templates.js";
 
-const encoder = new TextEncoder();
+const DEFAULT_MAILBOX = "AC78ebed25f1b4f40d44628f942c9b";
+const DEFAULT_FROM = BRAND.supportEmail;
 
 export async function sendVerificationEmail(env, { to, companyName, link }) {
-  const user = env.SMTP_USER || "info@redface.co.za";
-  const password = env.SMTP_PASSWORD;
-  if (!password) {
-    const error = new Error("Email sending is not configured.");
-    error.status = 503;
-    error.code = "mail_unconfigured";
-    throw error;
-  }
   const text = [
     `Hello,`,
     "",
-    `Please verify the email for ${companyName} on Try Clock In.`,
+    `Please verify the email for ${companyName} on ${BRAND.product}.`,
     "",
     "1. Open this link to confirm your email:",
     link,
     "",
-    "2. Then sign in at https://tryclockin.co.za/login",
+    `2. Then sign in at ${BRAND.siteUrl}/login`,
     "3. Pay business setup (R15,000 / $850) on Paystack unless this is a Red Face account.",
     "4. Package includes NFC access cards, business cards, Google review kit, QR clock-in, and monthly employee time plus salary reports with maintenance.",
     "5. Wait for Red Face to verify and unlock clocking.",
@@ -27,25 +26,22 @@ export async function sendVerificationEmail(env, { to, companyName, link }) {
     "This link only verifies your email. It does not open the workspace by itself.",
     "If you did not register this business, ignore this message.",
     "",
-    "Red Face (Pty) Ltd",
-    "info@redface.co.za",
-  ].join("\r\n");
-  await smtpSend({
-    user,
-    password,
-    from: `Try Clock In <${user}>`,
+    BRAND.company,
+    DEFAULT_FROM,
+  ].join("\n");
+  await mailApiSend(env, {
     to,
+    displayName: BRAND.product,
     subject: `Verify your email for ${companyName}`,
     text,
+    html: verificationMailHtml({ companyName, link }),
   });
 }
 
 export async function sendSignupAlert(env, { companyName, ownerName, email, businessType, reviewLink }) {
-  const user = env.SMTP_USER || "info@redface.co.za";
-  const password = env.SMTP_PASSWORD;
-  if (!password) return;
+  if (!env.MAIL_API_TOKEN) return;
   const text = [
-    "A business submitted a Try Clock In application.",
+    `A business submitted a ${BRAND.product} application.`,
     "",
     `Business: ${companyName}`,
     `Owner: ${ownerName}`,
@@ -55,30 +51,21 @@ export async function sendSignupAlert(env, { companyName, ownerName, email, busi
     "Review and approve:",
     reviewLink,
     "",
-    "Red Face (Pty) Ltd",
-  ].join("\r\n");
-  await smtpSend({
-    user,
-    password,
-    from: `Red Face Workforce <${user}>`,
-    to: "info@redface.co.za",
+    BRAND.company,
+  ].join("\n");
+  await mailApiSend(env, {
+    to: DEFAULT_FROM,
+    displayName: `${BRAND.companyShort} Workforce`,
     subject: `New business application: ${companyName}`,
     text,
+    html: signupAlertMailHtml({ companyName, ownerName, email, businessType, reviewLink }),
   });
 }
 
-export async function sendAdminLink(env, { link, email = "info@redface.co.za" }) {
-  const user = env.SMTP_USER || "info@redface.co.za";
-  const password = env.SMTP_PASSWORD;
-  const to = String(email || "info@redface.co.za").trim().toLowerCase() || "info@redface.co.za";
-  if (!password) {
-    const error = new Error("Email sending is not configured.");
-    error.status = 503;
-    error.code = "mail_unconfigured";
-    throw error;
-  }
+export async function sendAdminLink(env, { link, email = DEFAULT_FROM }) {
+  const to = String(email || DEFAULT_FROM).trim().toLowerCase() || DEFAULT_FROM;
   const text = [
-    "Open the Try Clock In platform admin desk.",
+    `Open the ${BRAND.product} platform admin desk.`,
     "",
     `This link signs in ${to} for platform approvals only. It does not open the company workspace.`,
     "",
@@ -88,72 +75,54 @@ export async function sendAdminLink(env, { link, email = "info@redface.co.za" })
     "",
     "If you did not ask for this, ignore the email.",
     "",
-    "Red Face (Pty) Ltd",
-  ].join("\r\n");
-  await smtpSend({
-    user,
-    password,
-    from: `Red Face Workforce <${user}>`,
+    BRAND.company,
+  ].join("\n");
+  await mailApiSend(env, {
     to,
-    subject: "Try Clock In platform admin sign-in",
+    displayName: `${BRAND.companyShort} Workforce`,
+    subject: `${BRAND.product} platform admin sign-in`,
     text,
+    html: adminLinkMailHtml({ link, email: to }),
   });
 }
 
-async function smtpSend({ user, password, from, to, subject, text }) {
-  const socket = connect({ hostname: "smtp.hostinger.com", port: 465 }, { secureTransport: "on" });
-  const writer = socket.writable.getWriter();
-  const reader = socket.readable.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  async function reply() {
-    while (!buffer.split("\r\n").some((line) => /^\d{3} /.test(line))) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-    }
-    const lines = buffer.split("\r\n");
-    const end = lines.findIndex((line) => /^\d{3} /.test(line));
-    const message = lines.slice(0, end + 1);
-    buffer = lines.slice(end + 1).join("\r\n");
-    const code = Number(message.at(-1)?.slice(0, 3) || 0);
-    if (code >= 400 || !code) throw new Error(`Mail server rejected the message (${code}).`);
-    return code;
+async function mailApiSend(env, { to, displayName, subject, text, html }) {
+  const token = env.MAIL_API_TOKEN;
+  const mailboxId = env.MAIL_MAILBOX_ID || DEFAULT_MAILBOX;
+  if (!token) {
+    const error = new Error("Email sending is not configured.");
+    error.status = 503;
+    error.code = "mail_unconfigured";
+    throw error;
   }
-
-  async function command(line) {
-    if (line != null) await writer.write(encoder.encode(`${line}\r\n`));
-    return reply();
-  }
-
+  const recipients = Array.isArray(to) ? to : [String(to).trim()];
+  const response = await fetch(`https://api.mail.hostinger.com/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/send`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify({
+      to: recipients,
+      displayName,
+      subject,
+      text,
+      ...(html ? { html } : {}),
+    }),
+  });
+  if (response.status === 204 || response.ok) return;
+  let detail = "";
   try {
-    await command(null);
-    await command("EHLO tryclockin.redface.co.za");
-    await command("AUTH LOGIN");
-    await command(btoa(user));
-    await command(btoa(password));
-    await command(`MAIL FROM:<${user}>`);
-    await command(`RCPT TO:<${to}>`);
-    await command("DATA");
-    const messageId = `<${crypto.randomUUID()}@redface.co.za>`;
-    const body = [
-      `From: ${from}`,
-      `To: ${to}`,
-      `Reply-To: ${user}`,
-      `Message-ID: ${messageId}`,
-      `Date: ${new Date().toUTCString()}`,
-      `Subject: ${subject}`,
-      "MIME-Version: 1.0",
-      "Content-Type: text/plain; charset=utf-8",
-      "",
-      text.replace(/^\./gm, ".."),
-      ".",
-    ].join("\r\n");
-    await command(body);
-    await command("QUIT");
-  } finally {
-    try { await writer.close(); } catch { /* socket already closed */ }
-    try { await reader.cancel(); } catch { /* socket already closed */ }
+    const payload = await response.json();
+    detail = payload?.error || payload?.code || JSON.stringify(payload);
+  } catch {
+    detail = await response.text().catch(() => "");
   }
+  const error = new Error(detail ? `Mail API rejected the message (${response.status}): ${detail}` : `Mail API rejected the message (${response.status}).`);
+  error.status = 502;
+  error.code = "mail_rejected";
+  throw error;
 }
+
+export { escapeHtml };

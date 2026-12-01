@@ -2,6 +2,7 @@ import { can } from "./auth.js";
 import { faceCapture } from "./faceui.js";
 import { rands } from "./payroll.js";
 import { INDUSTRIES, PLANS } from "./platform.js";
+import { BRAND } from "./brand.js";
 import { PACKAGE_INCLUDES, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
 
 const NAV = [
@@ -21,7 +22,7 @@ const NAV = [
 export function homePage() {
   return shell("Redface Workforce", `
     <main class="gate">
-      <p class="mark">REDFACE</p>
+      <p class="mark">CLOK <em>IT</em></p>
       <p class="sub">WORKFORCE</p>
       <h1>Attendance. Controlled.</h1>
       <p class="lead">A private workspace for each company. Employees clock in on their station. Administrators manage the workforce.</p>
@@ -34,7 +35,7 @@ export function signupPage({ error = "", values = {} } = {}) {
   const plans = Object.entries(PLANS).map(([id, plan]) => `<label class="choice"><input type="radio" name="plan" value="${id}" ${(!values.plan && id === "starter") || values.plan === id ? "checked" : ""}><span><strong>${plan.label}</strong><small>${plan.limit} employees</small></span></label>`).join("");
   return shell("Register", `
     <main class="gate">
-      <p class="mark">REDFACE</p>
+      <p class="mark">CLOK <em>IT</em></p>
       <h1>Open a company workspace</h1>
       <p class="lead">You become the primary owner. We email a verification link first. Verifying the email and activating the workspace are separate steps, and sign-in opens only after both.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
@@ -56,7 +57,7 @@ export function signupPage({ error = "", values = {} } = {}) {
 export function loginPage({ error = "" } = {}) {
   return shell("Sign in", `
     <main class="gate">
-      <p class="mark">REDFACE</p>
+      <p class="mark">CLOK <em>IT</em></p>
       <h1>Company sign in</h1>
       <p class="lead">This opens your business workspace for employees, stations, and attendance. Pause to check the email before you enter.</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
@@ -92,18 +93,20 @@ export function loginPage({ error = "" } = {}) {
     </script>`);
 }
 
-export function pendingPage({ email, warning = "" }) {
+export function pendingPage({ email, warning = "", verifyLink = "" }) {
   return shell("Check your email", `
     <main class="gate">
-      <p class="mark">REDFACE</p>
+      <p class="mark">CLOK <em>IT</em></p>
       <h1>Check your email</h1>
       <p class="lead">We sent a verification link from info@redface.co.za to <strong>${escapeHtml(email)}</strong>.</p>
       <ol class="lead" style="padding-left:1.2em">
-        <li>Open the email and tap the verification link.</li>
+        <li>Open the email and tap the verification link, or use the on-page link below if Gmail is slow.</li>
         <li>Sign in with that same email.</li>
-        <li>Sign in, pay setup (${setupProductLabel()}) on Paystack. That covers NFC cards, business cards, Google review, QR clock-in, and monthly time plus salary reports with maintenance. Then Red Face unlocks.</li>
+        <li>Pay setup (${setupProductLabel()}) on Paystack. That covers NFC cards, business cards, Google review, QR clock-in, and monthly time plus salary reports with maintenance. Then Red Face unlocks.</li>
       </ol>
-      <p class="muted">Check spam if it is not in your inbox within a minute.</p>
+      ${verifyLink ? `<p class="lead"><a class="button" href="${escapeHtml(verifyLink)}">Verify email now</a></p>
+      <p class="muted">Keep this tab open. The same link is in the email from info@redface.co.za.</p>` : ""}
+      <p class="muted">Check spam and Promotions if it is not in your inbox within a minute.</p>
       ${warning ? `<p class="error">${escapeHtml(warning)}</p>` : ""}
       <form method="post" action="/signup/resend"><input type="hidden" name="email" value="${escapeHtml(email)}"><button class="button quiet" type="submit">Send the email again</button></form>
     </main>`);
@@ -112,7 +115,7 @@ export function pendingPage({ email, warning = "" }) {
 export function verifyPage({ companyName, token, verified = false, error = "" }) {
   return shell("Verify email", `
     <main class="gate">
-      <p class="mark">REDFACE</p>
+      <p class="mark">CLOK <em>IT</em></p>
       <h1>${verified ? "Email verified" : "Verify email"}</h1>
       <p class="lead">${verified ? `${escapeHtml(companyName)} email is confirmed. Sign in, pay setup if required (NFC cards, business cards, Google review, QR, monthly reports), then Red Face unlocks clocking.` : `Confirm this address for ${escapeHtml(companyName)}. Payment and Red Face review come next.`}</p>
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
@@ -123,7 +126,7 @@ export function verifyPage({ companyName, token, verified = false, error = "" })
 export function activatedPage() {
   return shell("Workspace active", `
     <main class="gate">
-      <p class="mark">REDFACE</p>
+      <p class="mark">CLOK <em>IT</em></p>
       <h1>Workspace active</h1>
       <p class="lead">The email is verified and the company workspace is active. You can sign in.</p>
       <p><a class="button" href="/login">Sign in</a></p>
@@ -194,7 +197,7 @@ export function employeePage({ user, employee, credentials = [], history = [], f
     : "";
   const qrCredential = credentials.find((item) => item.method === "qr" && item.status === "active");
   const pass = issued?.method === "qr"
-    ? `<div class="pass" id="employee-pass"><p class="eyebrow">TRY CLOCK IN</p><p class="live">ACTIVE</p><h2>${escapeHtml(employee.first_name)} ${escapeHtml(employee.last_name)}</h2><p>EMPLOYEE ID ${escapeHtml(employee.employee_number)}</p><p>${escapeHtml(user.company_name)}</p>      <div class="qr"><img alt="Employee QR pass" width="240" height="240" src="${issued.png}"></div><p class="muted">Personal employee QR. Linked to this profile. It contains a random token, not their ID number. Save it as a PNG.</p></div>
+    ? `<div class="pass" id="employee-pass"><p class="eyebrow">${BRAND.productShort}</p><p class="live">ACTIVE</p><h2>${escapeHtml(employee.first_name)} ${escapeHtml(employee.last_name)}</h2><p>EMPLOYEE ID ${escapeHtml(employee.employee_number)}</p><p>${escapeHtml(user.company_name)}</p>      <div class="qr"><img alt="Employee QR pass" width="240" height="240" src="${issued.png}"></div><p class="muted">Personal employee QR. Linked to this profile. It contains a random token, not their ID number. Save it as a PNG.</p></div>
       <p class="row"><button class="button" type="button" id="save-pass">Save PNG</button><button class="button quiet" type="button" id="print-pass">Print ID</button></p>
       <script>
         document.querySelector("#save-pass").onclick = () => {
@@ -389,7 +392,7 @@ export function settingsPage({ user, team, apiToken = "", error = "" }) {
 }
 
 export function credentialCardPage(token) {
-  return shell("Credential", `<main class="gate"><p class="mark">REDFACE</p><h1>Workforce credential</h1><p class="lead">This card identifies an employee only when it is tapped on their company's clocking station.</p><p class="mono">${escapeHtml(token.slice(0, 4))}…</p></main>`);
+  return shell("Credential", `<main class="gate"><p class="mark">${BRAND.productHtml}</p><h1>Workforce credential</h1><p class="lead">This card identifies an employee only when it is tapped on their company's clocking station.</p><p class="mono">${escapeHtml(token.slice(0, 4))}…</p></main>`);
 }
 
 function stat(label, value) {
@@ -405,7 +408,7 @@ function labelState(state) {
 
 function app(user, title, body) {
   const links = NAV.filter(([, , action]) => can(user.role, action));
-  return shell(`${title} · ${user.company_name}`, `<div class="app"><aside><p class="mark">TRY <em>CLOCK IN</em></p><p class="sub">MISSION CONTROL</p><strong>${escapeHtml(user.company_name)}</strong><nav>${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav><form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form></aside><main>${body}</main></div>`);
+  return shell(`${title} · ${user.company_name}`, `<div class="app"><aside><p class="mark">${BRAND.productHtml}</p><p class="sub">MISSION CONTROL</p><strong>${escapeHtml(user.company_name)}</strong><nav>${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav><form method="post" action="/logout"><button class="text" type="submit">Sign out</button></form></aside><main>${body}</main></div>`);
 }
 
 function shell(title, body) {
