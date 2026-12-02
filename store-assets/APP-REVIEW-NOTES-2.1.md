@@ -27,9 +27,9 @@ Target audience: company owners, managers, and on-site supervisors. Floor worker
 3) SETUP & ACCESS (demo)
 Public site: https://tryclockin.co.za
 Business login: https://tryclockin.co.za/login
-Demo company account (admin/manager console):
-  Email: REPLACE_DEMO_EMAIL
-  Password: REPLACE_DEMO_PASSWORD
+Demo company account (admin/manager console, pre-verified, no payment/confirmation needed):
+  Email: test@redface.co.za
+  Password: Redfacepay2026#
 Demo floor station (no password; open in-app browser / Safari if needed):
   https://tryclockin.co.za/s/JAzjEHuwBXX5
 Privacy: https://tryclockin.co.za/privacy
@@ -67,8 +67,8 @@ This app is for businesses and their employees (B2B SaaS). End customers subscri
 
 | Field | Value |
 | --- | --- |
-| Username / email | `REPLACE_DEMO_EMAIL` |
-| Password | `REPLACE_DEMO_PASSWORD` |
+| Username / email | `test@redface.co.za` |
+| Password | `Redfacepay2026#` |
 | Contact phone | Red Face support number you use with Apple |
 | Notes | Same paste block as above (or shorter: “Use Notes; demo station URL included”) |
 

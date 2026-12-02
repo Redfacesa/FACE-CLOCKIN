@@ -111,40 +111,16 @@ export function loginPage({ error = "" } = {}) {
  <main class="gate gate-login">
  <p class="mark">CLOK <em>IT</em></p>
  <h1>Company sign in</h1>
- <p class="lead">Opens your workspace for Face Clock, stations, employees, and attendance. Check the email, then continue.</p>
+ <p class="lead">Opens your workspace for Face Clock, stations, employees, and attendance.</p>
  ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
  <form id="login-form" class="auth-form" method="post" action="/login">
  <section id="login-edit">
  <label>Email<input name="email" type="email" required autocomplete="username"></label>
  <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
- <button class="button button-block" type="button" id="login-review-btn">Continue</button>
- </section>
- <section id="login-review" hidden>
- <p class="lead">You are about to open the workspace as:</p>
- <p><strong id="login-review-email"></strong></p>
- <p class="muted">If that email is wrong, go back and fix it before continuing.</p>
- <div class="auth-actions">
- <button class="button quiet button-block" type="button" id="login-edit-btn">Go back</button>
  <button class="button button-block" type="submit">Sign in</button>
- </div>
  </section>
  </form>
- </main>
- <script>
- const form = document.querySelector("#login-form");
- const edit = document.querySelector("#login-edit");
- const review = document.querySelector("#login-review");
- document.querySelector("#login-review-btn").onclick = () => {
- if (!form.reportValidity()) return;
- document.querySelector("#login-review-email").textContent = form.email.value.trim();
- edit.hidden = true;
- review.hidden = false;
- };
- document.querySelector("#login-edit-btn").onclick = () => {
- review.hidden = true;
- edit.hidden = false;
- };
- </script>`);
+ </main>`);
 }
 
 export function pendingPage({ email, warning = "", verifyLink = "" }) {
@@ -1078,7 +1054,7 @@ function shell(title, body) {
  .button, button.button { background:var(--red); color:white; border:0; border-radius:12px; padding:11px 16px; font:inherit; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
  .button:hover, button.button:hover { filter:brightness(1.06); }
  .quiet { background:transparent; border:1px solid rgba(255,42,58,.45); color:#fff; } button.text { background:none; border:0; color:var(--muted); padding:12px 0; font:inherit; text-align:left; }
- .button-block { width:100%; } .auth-form { max-width:100%; margin-top:22px; } .auth-form #login-edit, .auth-form #login-review { display:grid; gap:24px; } .auth-actions { display:grid; gap:12px; } .auth-secondary { margin-top:22px; } .auth-secondary a { color:var(--muted); font-size:13px; }
+ .button-block { width:100%; } .auth-form { max-width:100%; margin-top:22px; } .auth-form #login-edit { display:grid; gap:24px; } .auth-actions { display:grid; gap:12px; } .auth-secondary { margin-top:22px; } .auth-secondary a { color:var(--muted); font-size:13px; }
  .gate { max-width:560px; margin:0 auto; padding:48px 22px 40px; } .gate-login { max-width:420px; } .gate-login h1 { font-size:clamp(28px, 5vw, 36px); } .gate-login .lead { margin:10px 0 0; font-size:15px; } .lead { color:var(--muted); } .error { color:#f0c2c6; } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
  .pill { display:inline-flex; align-items:center; padding:5px 10px; border-radius:999px; border:1px solid var(--line); font-size:11px; color:var(--muted); text-transform:capitalize; } .pill.good { color:var(--good); border-color:rgba(61,220,132,.35); background:rgba(61,220,132,.08); }
  .attend-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-top:12px; }
