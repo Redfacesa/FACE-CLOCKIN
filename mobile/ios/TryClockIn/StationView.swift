@@ -3,7 +3,7 @@ import WebKit
 
 struct StationView: View {
     var body: some View {
-        WebShell(url: URL(string: "https://tryclockin.redfacesa.workers.dev")!)
+        WebShell(url: URL(string: "https://tryclockin.co.za")!)
             .ignoresSafeArea()
     }
 }

@@ -206,7 +206,12 @@ button { font:inherit; }
 }
 @media (max-width:720px) {
   .top, .demo-note, .hero, .section, .close, .foot { padding-left:16px; padding-right:16px; }
-  .nav .btn.quiet { display:none; }
+  .top { gap:8px; }
+  .brand img { height:32px; }
+  .nav { gap:6px; flex-shrink:0; }
+  .nav .btn { padding:10px 12px; border-radius:12px; font-size:14px; white-space:nowrap; }
+  .nav .btn.nav-explore { display:none; }
+  .nav .btn.nav-login { display:inline-flex; }
   .hero { padding-top:96px; }
   .actions .btn, .close .btn { width:100%; }
   .app-stats, .reg-steps, .experiences, .security, .flow, .fake-form { grid-template-columns:1fr; }
@@ -229,8 +234,8 @@ export function landingPage() {
 <header class="top" id="top">
   <a class="brand" href="/"><img src="${BRAND.logoLargeUrl}" height="40" alt="${BRAND.product}"></a>
   <nav class="nav">
-    <a class="btn quiet" href="#demo">Explore</a>
-    <a class="btn quiet" href="/login">Login</a>
+    <a class="btn quiet nav-explore" href="#demo">Explore</a>
+    <a class="btn quiet nav-login" href="/login">Login</a>
     <a class="btn" href="/signup">Get Started</a>
   </nav>
 </header>

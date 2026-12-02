@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
-        webView.loadUrl("https://tryclockin.redfacesa.workers.dev")
+        webView.loadUrl("https://tryclockin.co.za")
         setContentView(webView)
     }
 }

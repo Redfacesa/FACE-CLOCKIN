@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clok It — App Review Documentation</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif; color:#17171c; line-height:1.55; font-size:11.5pt; }
+  .cover { background:#070709; color:#f6f4f2; border-radius:18px; padding:42px 38px 36px; margin-bottom:28px; page-break-inside:avoid; }
+  .cover .eyebrow { color:#ff5b6a; letter-spacing:.18em; text-transform:uppercase; font-size:9pt; margin:0 0 14px; }
+  .cover h1 { margin:0; font-size:34pt; letter-spacing:-.03em; line-height:1.02; }
+  .cover h1 em { color:#ff2a3a; font-style:normal; }
+  .cover .sub { color:#b9b2aa; font-size:12.5pt; margin:14px 0 0; max-width:34em; }
+  .cover dl { display:grid; grid-template-columns:150px 1fr; gap:6px 16px; margin:26px 0 0; font-size:10.5pt; }
+  .cover dt { color:#8f8880; } .cover dd { margin:0; color:#fff; }
+  h2 { font-size:16pt; letter-spacing:-.02em; margin:30px 0 8px; padding-top:18px; border-top:2px solid #ff2a3a; }
+  h3 { font-size:12pt; margin:18px 0 6px; }
+  p, li { color:#33333b; }
+  .muted { color:#6d675f; }
+  .callout { border:1px solid #f0c9cd; background:#fff5f6; border-radius:12px; padding:14px 16px; margin:14px 0; }
+  .callout strong { color:#9f1224; }
+  .ok { border-color:#bfe8d2; background:#f2fbf6; } .ok strong { color:#137a43; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:10.5pt; }
+  th, td { border:1px solid #ddd6d0; padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#f4f1ee; }
+  ol.steps > li { margin-bottom:8px; }
+  .shots { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0; }
+  .shots figure { margin:0; border:1px solid #e3ddd8; border-radius:12px; overflow:hidden; page-break-inside:avoid; }
+  .shots img { width:100%; display:block; }
+  .shots figcaption { padding:8px 10px; font-size:9.5pt; color:#6d675f; background:#faf8f6; }
+  .foot { margin-top:36px; padding-top:12px; border-top:1px solid #ddd6d0; color:#8a847c; font-size:9pt; }
+  a { color:#9f1224; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <p class="eyebrow">App Review Documentation · Guideline 2.1</p>
+  <h1>CLOK <em>IT</em></h1>
+  <p class="sub">Identity-powered workforce attendance — proof of who showed up, when they arrived, and when they left.</p>
+  <dl>
+    <dt>App</dt><dd>Clok It — iOS App 1.0</dd>
+    <dt>Publisher</dt><dd>Red Face (Pty) Ltd</dd>
+    <dt>Website</dt><dd>https://tryclockin.co.za</dd>
+    <dt>Support</dt><dd>info@redface.co.za</dd>
+    <dt>Document date</dt><dd>2 December 2026</dd>
+    <dt>Purpose</dt><dd>Information for App Review to access, understand, and test the submitted build without delay</dd>
+  </dl>
+</section>
+
+<h2>1. Purpose and target audience</h2>
+<p><strong>Clok It</strong> helps businesses prove attendance and controlled actions at work. Employers enrol people once, run a station (phone/tablet) on site, and receive verifiable attendance records and reports.</p>
+<p><strong>Problem solved:</strong> paper timesheets and shared PINs do not prove who was actually present. Clok It provides company-scoped identity checks — face (optional, consent-based), NFC card, QR pass, or PIN — with an auditable record for every clock event.</p>
+<p><strong>Target audience:</strong> business owners, operations managers, supervisors, and on-site team leads (restaurants, retail, offices, security sites, construction, healthcare). Floor workers interact mainly with a shared station device; they do not each purchase or manage a consumer subscription.</p>
+
+<h2>2. Reviewer quick start (5 minutes)</h2>
+<div class="callout">
+  <strong>Demo credentials:</strong> provided in the <strong>Sign-In Information</strong> fields in App Store Connect (username + password). They are intentionally not printed in this attached document. The demo workspace is a complimentary Red Face tenant — no payment is required to review core features.
+</div>
+<ol class="steps">
+  <li><strong>Launch</strong> Clok It from the Home Screen (cold launch).</li>
+  <li><strong>Sign in</strong> at the business login with the demo credentials from Sign-In Information. Login page: <span class="muted">https://tryclockin.co.za/login</span></li>
+  <li><strong>Overview:</strong> review present / absent / late metrics, attendance rate, and recent activity.</li>
+  <li><strong>Employees:</strong> open the people list and one employee record. Face enrolment is consent-first and optional; NFC / QR / PIN remain available.</li>
+  <li><strong>Face Clock / station:</strong> open the demo station <span class="muted">https://tryclockin.co.za/s/JAzjEHuwBXX5</span> or the in-app station view. Allow camera access if prompted, then complete a PIN clock-in (or face clock-in on an enrolled demo person).</li>
+  <li><strong>Reports:</strong> open the attendance / hours report preview to see recorded events become management information.</li>
+  <li><strong>Optional:</strong> open Billing to confirm business checkout is handled on the web via Paystack — do not complete a live charge during review.</li>
+</ol>
+<p class="muted">A separate physical-device screen recording (<strong>.mp4</strong>) showing this flow from cold launch is attached alongside this document in App Store Connect.</p>
+
+<h2>3. Main features</h2>
+<table>
+  <tr><th style="width:28%">Area</th><th>What it does</th></tr>
+  <tr><td>Attendance stations</td><td>Shared device clock-in/out using face, NFC, QR, or PIN. Designed for a tablet/phone fixed on site.</td></tr>
+  <tr><td>Employee management</td><td>Company administrators enrol employees, assign departments/roles, issue credentials, and (with consent) enrol a face.</td></tr>
+  <tr><td>Live overview</td><td>Present, absent, late, currently clocked-in, attendance rate, recent activity, and department summaries.</td></tr>
+  <tr><td>Reports</td><td>Daily/weekly/monthly attendance, working-hour summaries, late/absence views, and branded report export.</td></tr>
+  <tr><td>Access &amp; presence</td><td>Zones, visitor/contractor credentials, and live occupancy where configured by the business.</td></tr>
+  <tr><td>Audit</td><td>Append-only operational history. Corrections are new events; historical evidence is not silently rewritten.</td></tr>
+</table>
+
+<div class="shots">
+  <figure><img src="raw/clokit-shot-station.jpg" alt="Clok It station"><figcaption>Station clock-in experience (face / NFC / QR / PIN)</figcaption></figure>
+  <figure><img src="raw/clokit-shot-overview.jpg" alt="Clok It overview"><figcaption>Administrator overview and live attendance</figcaption></figure>
+  <figure><img src="raw/clokit-shot-methods.jpg" alt="Clok It methods"><figcaption>Hybrid verification methods</figcaption></figure>
+  <figure><img src="raw/clokit-shot-reports.jpg" alt="Clok It reports"><figcaption>Attendance reporting and hours</figcaption></figure>
+</div>
+
+<h2>4. Account creation, login, and deletion</h2>
+<ul>
+  <li><strong>Account creation:</strong> a business registers at <span class="muted">https://tryclockin.co.za/signup</span> (email verification required). Reviewers should use the supplied demo account rather than creating a live business.</li>
+  <li><strong>Login:</strong> business login at <span class="muted">/login</span> with email + password. The demo account supplied in Sign-In Information has manager-level access to the demo workspace.</li>
+  <li><strong>Employee-level deletion / erasure (in app):</strong> an administrator can withdraw face consent and erase a person's identity record from that person's employee page. Biometric templates are deactivated and identity fields scrubbed; attendance/audit history remains append-only as business evidence.</li>
+  <li><strong>Company account deletion:</strong> email <a href="mailto:info@redface.co.za">info@redface.co.za</a> with subject <em>“Delete Clok It company account”</em> from the account owner's email. Red Face verifies ownership and deletes/closes the workspace. This is also explained to the reviewer in the Notes field.</li>
+  <li><strong>User-generated content:</strong> Clok It is a closed business tool. There is no public social feed, public posting, or stranger-to-stranger content, so content reporting/blocking for public UGC does not apply. Records are visible only inside the customer's own company tenant.</li>
+</ul>
+
+<h2>5. Paid content, pricing, and In-App Purchase</h2>
+<p>Clok It is business software (B2B SaaS). Businesses subscribe through the Clok It website; payment is processed by <strong>Paystack</strong> on the web. The iOS app does <strong>not</strong> sell digital goods or subscriptions through Apple In-App Purchase, and no paid digital content is unlocked inside the iOS app via IAP in this version.</p>
+<p>The complimentary demo workspace supplied for review is fully unlocked for the core flows listed above, so App Review does not need to complete any purchase.</p>
+<div class="callout ok"><strong>For review:</strong> if Billing is opened, please do not submit a real Paystack payment. Core attendance, station, employee, and reporting features are available on the demo tenant without payment.</div>
+
+<h2>6. Permissions</h2>
+<table>
+  <tr><th style="width:28%">Permission</th><th>Why it is requested</th></tr>
+  <tr><td>Camera</td><td>So an employee can clock in with their face and so an administrator can enrol a face (with consent). Declining camera access does not block PIN / QR / NFC clocking where configured.</td></tr>
+</table>
+<p class="muted">Info.plist camera purpose string: “The camera is used so an employee can clock in with their face.” The app does not require photo-library, microphone, location, or contacts access for its core flow.</p>
+
+<h2>7. External services used for core functionality</h2>
+<table>
+  <tr><th style="width:32%">Service</th><th>Role</th></tr>
+  <tr><td>Cloudflare (Workers, D1, R2, Vectorize)</td><td>Application hosting, company database, file storage, and tenant-isolated face-template matching.</td></tr>
+  <tr><td>Hostinger Mail (SMTP)</td><td>Transactional email: verification, receipts, and account notices.</td></tr>
+  <tr><td>Paystack</td><td>Web-based business setup/subscription checkout (outside the iOS app; see Section 5).</td></tr>
+</table>
+<p>No third-party consumer social login is used. There is no shared cross-company face gallery.</p>
+
+<h2>8. Biometrics, privacy, and regulated material</h2>
+<ul>
+  <li>Face enrolment is <strong>optional and consent-first</strong>. NFC, QR, and PIN always remain available.</li>
+  <li>Matching uses protected biometric templates, isolated per company tenant. There is no cross-company biometric search.</li>
+  <li>Under South Africa's POPIA, biometric templates are treated as sensitive special personal information even without retaining an original photo as the primary store.</li>
+  <li>Workspace tools include consent withdrawal, biometric retention settings, and employee erasure (Section 4).</li>
+  <li>Clok It does not claim medical-device status, government identity issuance, biometric accuracy certifications, or third-party patented biometric material. It is a workplace attendance/access tool operated by the customer business.</li>
+  <li>Public privacy reference: <span class="muted">https://tryclockin.co.za/privacy</span></li>
+</ul>
+
+<h2>9. Regional differences</h2>
+<p>Core features function consistently across regions. Clok It is built primarily for South African businesses (English UI; web pricing/checkout in ZAR via Paystack). No feature is region-locked in a way that changes the reviewer flow above, and the demo account works from the App Review location.</p>
+
+<h2>10. Technical notes</h2>
+<ul>
+  <li>The iOS app presents the Clok It business console and station experience, loading the production service at <span class="muted">https://tryclockin.co.za</span> with inline media/camera support for face clocking.</li>
+  <li>An internet connection is required (live workforce data, stations, and reports are server-backed).</li>
+  <li>Marketing-page animations on the public website are clearly labelled as simulated demonstrations and do not create production records. Real clocking occurs only after business login / on an authorised station.</li>
+</ul>
+
+<h2>11. Support and review contact</h2>
+<table>
+  <tr><th style="width:32%">Item</th><th>Detail</th></tr>
+  <tr><td>Publisher</td><td>Red Face (Pty) Ltd</td></tr>
+  <tr><td>Support email</td><td>info@redface.co.za</td></tr>
+  <tr><td>Website</td><td>https://tryclockin.co.za</td></tr>
+  <tr><td>Privacy</td><td>https://tryclockin.co.za/privacy</td></tr>
+  <tr><td>Demo station</td><td>https://tryclockin.co.za/s/JAzjEHuwBXX5</td></tr>
+  <tr><td>Demo login</td><td>See Sign-In Information in App Store Connect</td></tr>
+</table>
+<p>We welcome App Review feedback through App Store Connect. If distribution as a business/employer tool (including Custom App or unlisted options) is preferred by Apple, Red Face is willing to discuss the appropriate distribution model.</p>
+
+<p class="foot">© 2026 Red Face (Pty) Ltd · Clok It · https://tryclockin.co.za · This document was prepared for Apple App Review (Guideline 2.1 — Information Needed) and accompanies a physical-device demonstration recording and demo account credentials supplied in App Store Connect.</p>
+
+</body>
+</html>

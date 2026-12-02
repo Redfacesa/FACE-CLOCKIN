@@ -61,13 +61,16 @@ attendance,clock in,face recognition,NFC,QR,workforce,payroll,timesheet,kiosk,PO
 
 ## App Review information
 
-**Notes:**  
-Clok It workforce console and floor stations.  
+Full Guideline 2.1 paste block + recording checklist:  
+`store-assets/APP-REVIEW-NOTES-2.1.md`
+
+**Quick links for reviewers:**  
 Login: https://tryclockin.co.za/login  
 Demo station: https://tryclockin.co.za/s/JAzjEHuwBXX5  
-Privacy PDF page: https://tryclockin.co.za/privacy  
+Privacy: https://tryclockin.co.za/privacy  
 
-Put your Red Face demo **username + password** in Sign-In Information.
+Put Red Face demo **email + password** in Sign-In Information **and** in Notes.  
+Attach / link a physical-device screen recording that starts at cold launch.
 
 ## Important
 
