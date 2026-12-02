@@ -59,7 +59,7 @@ export function kioskPage(code) {
  .foot { margin-top:28px; font-size:13px; }
  input { width:100%; font:inherit; padding:14px; border-radius:14px; border:1px solid var(--line); background:rgba(0,0,0,.35); color:white; }
  .error { color:#f0c2c6; }
- @media (max-width:800px) { main { padding:16px 12px 36px; } .term-bar, .term-meta { align-items:flex-start; } .term-bar { flex-direction:column; } .intent, .actions { grid-template-columns:1fr; } }
+ @media (max-width:800px) { main { padding:calc(12px + var(--safe-top)) 12px calc(32px + var(--safe-bottom)); } .term-bar { position:sticky; top:0; z-index:5; padding:10px 0; background:rgba(7,7,9,.88); backdrop-filter:blur(14px); } .term-bar, .term-meta { align-items:flex-start; } .intent, .actions { grid-template-columns:1fr; } button { min-height:64px; border-radius:20px; } }
  </style>
 </head>
 <body>

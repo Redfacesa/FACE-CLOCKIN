@@ -939,6 +939,14 @@ function app(user, title, body) {
  <div class="nav-links">${links.map(([label, href]) => `<a href="${href}" data-nav-href="${href}">${escapeHtml(label)}</a>`).join("")}</div>
  </details>`;
  }).join("");
+ const icon = (paths) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+ const tabDefs = [
+ ["Home", "/app", "overview", icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>')],
+ ["Face Clock", "/app/face", "face", icon('<circle cx="12" cy="10" r="3.2"/><path d="M5 4.5v3M5 16.5v3M19 4.5v3M19 16.5v3M5 4.5h3M16 4.5h3M5 19.5h3M16 19.5h3"/><path d="M8.5 20c.7-1.8 2-2.7 3.5-2.7s2.8.9 3.5 2.7"/>')],
+ ["People", "/app/employees", "employees", icon('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><path d="M16 5.8a3 3 0 0 1 0 5.4M17.8 15.3c1.4.7 2.3 2 2.7 4.2"/>')],
+ ["Reports", "/app/reports", "reports", icon('<path d="M4 4v16h16"/><path d="M8.5 16v-5M12.5 16V8M16.5 16v-8"/>')],
+ ];
+ const tabs = tabDefs.filter(([, , action]) => can(user.role, action)).map(([label, href, , svg]) => `<a href="${href}" data-tab-href="${href}">${svg}<span>${label}</span></a>`).join("");
  return shell(`${title} · ${user.company_name}`, `<div class="app" id="app-shell">
  <header class="mobile-bar">
  <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="app-nav">Menu</button>
@@ -952,6 +960,10 @@ function app(user, title, body) {
  </aside>
  <main>${body}</main>
  </div>
+ <nav class="tab-bar" aria-label="Primary">
+ ${tabs}
+ <button type="button" id="tab-more" aria-expanded="false">${icon('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>More</span></button>
+ </nav>
  <script>
  (() => {
  const path = location.pathname.replace(/\\/$/, "") || "/";
@@ -975,14 +987,22 @@ function app(user, title, body) {
  groups.forEach((other) => { if (other !== group) other.open = false; });
  });
  });
+ document.querySelectorAll(".tab-bar a[data-tab-href]").forEach((link) => {
+ const href = link.getAttribute("data-tab-href");
+ const exact = href === "/app" ? path === "/app" : path === href || path.startsWith(href + "/");
+ if (exact) link.classList.add("active");
+ });
  const shell = document.querySelector("#app-shell");
  const toggle = document.querySelector("#nav-toggle");
- if (toggle && shell) {
- toggle.addEventListener("click", () => {
- const open = shell.classList.toggle("nav-open");
- toggle.setAttribute("aria-expanded", open ? "true" : "false");
- });
- }
+ const more = document.querySelector("#tab-more");
+ const setNav = (open) => {
+ shell.classList.toggle("nav-open", open);
+ if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+ if (more) more.setAttribute("aria-expanded", open ? "true" : "false");
+ };
+ if (toggle && shell) toggle.addEventListener("click", () => setNav(!shell.classList.contains("nav-open")));
+ if (more && shell) more.addEventListener("click", () => setNav(!shell.classList.contains("nav-open")));
+ document.querySelectorAll("aside nav a").forEach((link) => link.addEventListener("click", () => setNav(false)));
  })();
  </script>`);
 }
@@ -995,6 +1015,8 @@ function shell(title, body) {
  .brand-lock { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; margin:0 0 14px; letter-spacing:.08em; font-size:13px; font-weight:650; }
  .brand-lock img { height:36px; width:auto; display:block; background:transparent; border-radius:0; box-shadow:none; }
  .mobile-bar { display:none; }
+ .tab-bar { display:none; }
+ body { touch-action:manipulation; }
  .app { display:grid; grid-template-columns:248px minmax(0,1fr); min-height:100vh; min-height:100dvh; }
  aside { background:rgba(255,255,255,.03); border-right:1px solid rgba(255,42,58,.28); padding:calc(20px + var(--safe-top)) 14px 20px; display:flex; flex-direction:column; gap:10px; }
  .company-chip { font-size:12px; color:var(--muted); font-weight:500; padding:0 10px; }
@@ -1086,17 +1108,22 @@ function shell(title, body) {
  .mobile-brand img { height:28px; }
  .app { grid-template-columns:1fr; grid-template-rows:auto auto 1fr; }
  aside { display:none; border-right:0; border-bottom:1px solid var(--line); padding:12px; max-height:none; }
- .app.nav-open aside { display:flex; }
+ .app.nav-open aside { display:flex; position:fixed; top:0; bottom:0; left:0; z-index:40; width:min(84vw, 320px); max-height:none; overflow-y:auto; background:#0b0b0e; padding:calc(16px + var(--safe-top)) 14px calc(20px + var(--safe-bottom)); box-shadow:24px 0 60px rgba(0,0,0,.5); }
  .company-chip { display:block; }
  aside form { display:block; }
- .stats, .stats-command, .metric-pair, .split, .stations, .attend-summary, .form-grid, .stack-mobile { grid-template-columns:1fr; }
+ .tab-bar { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:2px; position:fixed; left:0; right:0; bottom:0; z-index:30; padding:8px 8px calc(8px + var(--safe-bottom)); background:rgba(7,7,9,.93); border-top:1px solid var(--line); backdrop-filter:blur(18px); }
+ .tab-bar a, .tab-bar button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:52px; padding:6px 2px; border:0; border-radius:14px; background:transparent; color:var(--muted); text-decoration:none; font-size:10px; letter-spacing:.03em; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+ .tab-bar a.active { color:#fff; background:rgba(255,42,58,.16); }
+ .tab-bar a.active svg { color:var(--red); }
+ .stats, .stats-command { grid-template-columns:repeat(2, minmax(0,1fr)); }
+ .metric-pair, .split, .stations, .attend-summary, .form-grid, .stack-mobile { grid-template-columns:1fr; }
  .people-grid { grid-template-columns:1fr; }
- main { padding:16px 14px calc(28px + var(--safe-bottom)); }
- .card { padding:14px; }
+ main { padding:16px 14px calc(104px + var(--safe-bottom)); }
+ .card { padding:14px; border-radius:20px; }
  .head { flex-direction:column; align-items:start; }
  .person-card { align-items:stretch; flex-direction:column; }
  .person-side { justify-items:start; grid-auto-flow:column; grid-template-columns:none; display:flex; flex-wrap:wrap; }
- .legal { padding-bottom:calc(18px + var(--safe-bottom)); }
+ .legal { padding-bottom:calc(104px + var(--safe-bottom)); }
  input, select, textarea, .button, button.button { font-size:16px; min-height:48px; }
  .attend-grid { grid-template-columns:1fr; }
  .metric-value { font-size:44px; }

@@ -16,6 +16,8 @@ html { scroll-behavior:smooth; }
 body { margin:0; color:var(--ink); background:var(--bg); font-family:"Avenir Next","Segoe UI",sans-serif; line-height:1.45; overflow-x:hidden; }
 a { color:inherit; text-decoration:none; }
 button { font:inherit; }
+body { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+.mobile-cta { display:none; }
 .top { position:fixed; inset:0 0 auto; z-index:8; display:flex; justify-content:space-between; align-items:center; padding:16px 5vw; background:rgba(7,7,9,.72); backdrop-filter:blur(16px); border-bottom:1px solid transparent; transition:border-color .2s ease, background .2s ease; }
 .top.scrolled { border-bottom-color:rgba(255,42,58,.28); background:rgba(7,7,9,.9); }
 .brand img { height:40px; width:auto; display:block; }
@@ -205,8 +207,11 @@ button { font:inherit; }
   .flow article:not(:last-child):after { display:none; }
 }
 @media (max-width:720px) {
+  body { padding-bottom:calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-cta { display:grid; grid-template-columns:.85fr 1.15fr; gap:8px; position:fixed; left:0; right:0; bottom:0; z-index:20; padding:10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background:rgba(7,7,9,.93); border-top:1px solid var(--line); backdrop-filter:blur(18px); }
+  .mobile-cta .btn { min-height:52px; border-radius:16px; font-size:15px; }
   .top, .demo-note, .hero, .section, .close, .foot { padding-left:16px; padding-right:16px; }
-  .top { gap:8px; }
+  .top { gap:8px; padding-top:calc(12px + env(safe-area-inset-top, 0px)); }
   .brand img { height:32px; }
   .nav { gap:6px; flex-shrink:0; }
   .nav .btn { padding:10px 12px; border-radius:12px; font-size:14px; white-space:nowrap; }
@@ -582,6 +587,10 @@ export function landingPage() {
   </div>
 </section>
 <p class="foot">© ${BRAND.company}. Licensed software. <a href="/privacy">Privacy &amp; capacity</a></p>
+<nav class="mobile-cta" aria-label="Get started">
+  <a class="btn quiet" href="/login">Login</a>
+  <a class="btn" href="/signup">Get Started</a>
+</nav>
 
 <script type="module">
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

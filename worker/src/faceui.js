@@ -268,6 +268,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         #face-box.enroll #face-steps { grid-template-columns:repeat(2, minmax(0,1fr)); }
       }
       @media (max-width: 800px) {
+        #face-box .face-action { min-height:52px; border-radius:16px; }
         #face-box .scan-layout { grid-template-columns:1fr; gap:14px; }
         #face-box .scan-frame, #face-box.enroll .scan-frame { min-height:280px; }
         #face-box .flow-steps { grid-template-columns:1fr; }
