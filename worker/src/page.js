@@ -1,4 +1,5 @@
 import { faceCapture } from "./faceui.js";
+import { faceRuntimeBootstrap } from "./face-runtime.js";
 
 export function kioskPage(code) {
  const stationCode = String(code).replace(/[^a-zA-Z0-9_-]/g, "");
@@ -13,6 +14,7 @@ export function kioskPage(code) {
  <meta name="mobile-web-app-capable" content="yes">
  <link rel="manifest" href="/manifest.webmanifest">
  <title>Clock in</title>
+ <script>${faceRuntimeBootstrap()}</script>
  <style>
  :root { color-scheme: dark; --red:#ff2a3a; --muted:#b7b1ab; --line:rgba(255,255,255,.12); --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); }
  * { box-sizing: border-box; }
@@ -135,6 +137,7 @@ export function kioskPage(code) {
  clearIdle();
  clearSuccessTimer();
  stopAllReaders();
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  resetRecognition();
  facePanel.classList.add("hidden");
  home.classList.remove("hidden");
@@ -155,6 +158,11 @@ export function kioskPage(code) {
  intentLabel.textContent = leaving ? "Choose how to clock out" : "Choose how to clock in";
  if (brandLine) brandLine.innerHTML = leaving ? 'CLOK <em>OUT</em>' : 'CLOK <em>IN</em>';
  document.querySelector("#home-error").textContent = "";
+ // Warm models + camera while the employee picks Face / NFC / QR.
+ try {
+ window.__clokItFace?.ensureModels?.();
+ window.__clokItFace?.warmCamera?.()?.catch?.(() => {});
+ } catch (_) {}
  armIdle(45000);
  }
  function showFlow(html) {
@@ -434,16 +442,7 @@ export function kioskPage(code) {
  document.querySelector("#online").textContent = "Station online · " + payload.station.name;
  tick();
  setInterval(tick, 1000);
- import("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js").then(async (faceapi) => {
- window.__tryFaceApi = faceapi;
- if (!faceapi.nets.faceRecognitionNet.params) {
- await Promise.all([
- faceapi.nets.tinyFaceDetector.loadFromUri("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model"),
- faceapi.nets.faceLandmark68Net.loadFromUri("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model"),
- faceapi.nets.faceRecognitionNet.loadFromUri("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model"),
- ]);
- }
- }).catch(() => {});
+ try { window.__clokItFace?.ensureModels?.(); } catch (_) {}
  window.faceRequest = () => ({ stationId: state.station.id, action: state.intent || undefined });
  window.onFaceAttemptStart = () => {
  clearIdle();

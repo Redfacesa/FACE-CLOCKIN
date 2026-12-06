@@ -1,4 +1,4 @@
-const MODEL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
+import { faceRuntimeBootstrap } from "./face-runtime.js";
 
 /** FACE-CLOCKIN Face Scanner Spec v1.0. Phase 1 reliability + Phase 2 liveness. */
 const MIN_FACE_WIDTH = 160;
@@ -6,7 +6,8 @@ const MIN_FACE_WIDTH_LIVE = 100;
 const MIN_DETECT_SCORE = 0.6;
 const MIN_DETECT_SCORE_LIVE = 0.45;
 const STABLE_FRAMES = 3;
-const STABLE_FRAMES_LIVE = 1;
+/** Two stable aligned frames before submit — local detect/align, not network-bound. */
+const STABLE_FRAMES_LIVE = 2;
 const BRIGHT_MIN = 24;
 const BRIGHT_MAX = 220;
 const API_TIMEOUT_MS = 5000;
@@ -278,6 +279,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
     </style>
   </section>
   <script type="module">
+    ${faceRuntimeBootstrap()}
     const state = document.querySelector("#face-state");
     const video = document.querySelector("#face-camera");
     const box = document.querySelector("#face-box");
@@ -294,6 +296,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
     const tick = document.querySelector("#face-tick");
     const welcome = document.querySelector("#face-welcome");
     const enroll = ${enroll ? "true" : "false"};
+    const faceRuntime = window.__clokItFace;
     const MSG = {
       noFace: "Position your face inside the frame.",
       multi: "Only one person may scan.",
@@ -352,21 +355,15 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         return;
       }
       try {
-        state.textContent = "Camera ready. Loading the face model…";
+        state.textContent = "Preparing camera and face model…";
         setTone("attention", "Camera ready");
         showBusy("Camera ready");
-        const faceapi = window.__tryFaceApi || await import("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js");
-        window.__tryFaceApi = faceapi;
-        if (!faceapi.nets.faceRecognitionNet.params) {
-          await Promise.all([
-            faceapi.nets.tinyFaceDetector.loadFromUri(${JSON.stringify(MODEL)}),
-            faceapi.nets.faceLandmark68Net.loadFromUri(${JSON.stringify(MODEL)}),
-            faceapi.nets.faceRecognitionNet.loadFromUri(${JSON.stringify(MODEL)}),
-          ]);
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        });
+        // Parallel: models + camera (uses warm stream when kiosk pre-warmed).
+        const modelsReady = faceRuntime.ensureModels();
+        const cameraReady = faceRuntime.takeCamera().catch(() => null);
+        const faceapi = await modelsReady;
+        let stream = await cameraReady;
+        if (!stream) stream = await faceRuntime.takeCamera();
         video.srcObject = stream;
         await video.play();
         if (!video.videoWidth) await new Promise((resolve) => { video.onloadeddata = resolve; });
@@ -411,8 +408,9 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (saveButton) saveButton.hidden = true;
           if (retakeButton) retakeButton.hidden = true;
           hideBusy();
-          stream.getTracks().forEach((track) => track.stop());
+          try { stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
           video.srcObject = null;
+          faceRuntime.releaseCamera();
           const startButton = document.querySelector("#face-start");
           if (startButton) startButton.hidden = false;
           window.__stopFace = null;
@@ -716,24 +714,42 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           let descriptor = null;
           try {
             if (!(enroll && name === "blink")) {
-              const raw = found?.descriptor;
-              if (raw && raw.length === 128) {
-                descriptor = Array.from(raw);
-              } else {
-                const full = await faceapi.detectSingleFace(video, options).withFaceLandmarks().withFaceDescriptor();
-                if (!full?.descriptor || full.descriptor.length !== 128) throw new Error(MSG.move);
-                descriptor = Array.from(full.descriptor);
+              // Fresh local detect + align check immediately before auth submit.
+              setTone("aligned", "Aligning");
+              showBusy("Aligning");
+              state.textContent = "Hold still…";
+              const full = await faceapi
+                .detectSingleFace(video, options)
+                .withFaceLandmarks()
+                .withFaceDescriptor();
+              if (!full?.descriptor || full.descriptor.length !== 128 || !full.landmarks) {
+                throw new Error(MSG.move);
               }
+              const dim = sceneBrightness();
+              const alignIssue = qualityIssue(full, dim);
+              if (alignIssue) throw new Error(alignIssue);
+              const alignPose = headPose(full.landmarks.positions);
+              if (!enroll && (Math.abs(alignPose.yaw) >= 0.7 || Math.abs(alignPose.pitch) >= 0.7)) {
+                throw new Error("Face the camera.");
+              }
+              if (enroll && name !== "blink" && !poseMatches(name, alignPose)) {
+                throw new Error("That angle does not match the instruction. Follow the prompt and hold.");
+              }
+              latest = full;
+              drawWire(full, "#3ddc84");
+              descriptor = Array.from(full.descriptor);
             }
           } catch (error) {
             taking = false;
             held = 0;
+            if (!enroll) phase = "detect";
             state.textContent = error.message || MSG.move;
             showBusy("Detecting face");
-            if (latest) drawWire(latest, "#3ddc84");
+            if (latest) drawWire(latest, "#ff5a5a");
             return;
           }
-          const pose = headPose(found.landmarks.positions);
+          const captureFace = latest || found;
+          const pose = headPose(captureFace.landmarks.positions);
           if (name === "center") baseline = pose.pitch;
           if (name === "left") sideSign = Math.sign(pose.yaw) || 1;
           if (descriptor && name !== "blink") {
@@ -762,7 +778,12 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                 }
               }
             }
-            samples.push({ pose: name, descriptor, width: detectionMeta(found).width, score: detectionMeta(found).score });
+            samples.push({
+              pose: name,
+              descriptor,
+              width: detectionMeta(captureFace).width,
+              score: detectionMeta(captureFace).score,
+            });
           }
           if (!enroll) {
             try { await submit(descriptor, samples, stop); }
