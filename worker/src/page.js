@@ -196,7 +196,8 @@ export function kioskPage(code) {
  return async function finish() {
  const identified = await api("/api/identify", proofBody(proof));
  const action = chosenAction(identified.suggestedAction);
- try { render(await api("/api/clock", { ...proofBody(proof), action })); }
+ const gps = await readGps();
+ try { render(await api("/api/clock", { ...proofBody(proof), action, gps })); }
  catch (error) {
  showFlow('<h1>' + String(error.message || "Could not record attendance.").replace(/[<>]/g, "") + '</h1><p><button class="primary" id="back" type="button">Next person</button></p>');
  document.querySelector("#back").onclick = readyForNext;
@@ -209,8 +210,51 @@ export function kioskPage(code) {
  return { method: proof.method, stationId: state.station.id, token: proof.token, cardUid: proof.cardUid, employeeNumber: proof.employeeNumber, pin: proof.pin, descriptor: proof.descriptor };
  }
 
+ async function readGps() {
+ if (!navigator.geolocation) return null;
+ return new Promise((resolve) => {
+ const timer = setTimeout(() => resolve(null), 4000);
+ navigator.geolocation.getCurrentPosition(
+ (pos) => {
+ clearTimeout(timer);
+ resolve({
+ latitude: pos.coords.latitude,
+ longitude: pos.coords.longitude,
+ accuracy_m: pos.coords.accuracy,
+ });
+ },
+ () => {
+ clearTimeout(timer);
+ resolve(null);
+ },
+ { enableHighAccuracy: true, timeout: 3500, maximumAge: 15000 },
+ );
+ });
+ }
+
+ function notifyParent(result) {
+ try {
+ if (window.parent && window.parent !== window) {
+ window.parent.postMessage(
+ {
+ source: "clokit",
+ type: "attendance",
+ eventType: result.eventType,
+ employeeId: result.employee?.id || null,
+ email: result.employee?.email || null,
+ gps: result.gps || null,
+ workDate: result.workDate || null,
+ timeLabel: result.timeLabel || null,
+ },
+ "*",
+ );
+ }
+ } catch (_) {}
+ }
+
  function render(result) {
  stopAllReaders();
+ notifyParent(result);
  const accessEnter = result.eventType === "ZONE_ENTER" || result.accessMode === "zone_enter";
  const accessExit = result.eventType === "ZONE_EXIT" || result.accessMode === "zone_exit";
  const leaving = result.eventType === "CLOCK_OUT";
@@ -414,12 +458,14 @@ export function kioskPage(code) {
  window.onFaceIdentified = async (payload, descriptor) => {
  if (!payload?.employee?.firstName) throw new Error("Face not recognised.");
  const action = chosenAction(payload.suggestedAction);
+ const gps = await readGps();
  let result;
  try {
  result = await api("/api/clock", {
  method: "face",
  stationId: state.station.id,
  action,
+ gps,
  ...(payload.faceTicket
  ? { faceTicket: payload.faceTicket }
  : { descriptor }),
@@ -430,6 +476,7 @@ export function kioskPage(code) {
  if (/already clocked out/i.test(message)) throw new Error("You are already clocked out.");
  throw error;
  }
+ notifyParent(result);
  const leaving = result.eventType === "CLOCK_OUT";
  const name = [result.employee.firstName, result.employee.lastName].filter(Boolean).join(" ");
  const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";

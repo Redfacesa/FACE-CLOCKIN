@@ -90,6 +90,7 @@ export function publicEmployee(row, { hasFace = null } = {}) {
     id: row.id,
     firstName: row.first_name,
     lastName: row.last_name,
+    email: row.email || null,
     roleTitle: row.role_title,
     kind: row.kind || "employee",
     initials: initials(row.first_name, row.last_name),

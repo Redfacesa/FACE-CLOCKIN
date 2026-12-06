@@ -148,7 +148,7 @@ export async function listEmployees(db, companyId, page) {
  const [rows, total] = await db.batch([
  db.prepare(
  `SELECT employees.id, employees.employee_number, employees.first_name, employees.last_name, employees.role_title, employees.status,
- employees.photo_key,
+ employees.photo_key, employees.email, employees.phone,
  departments.name AS department_name,
  CASE WHEN EXISTS (
  SELECT 1 FROM face_templates
@@ -164,7 +164,7 @@ export async function listEmployees(db, companyId, page) {
  ).bind(companyId, PAGE_SIZE, offset),
  db.prepare("SELECT COUNT(*) AS total FROM employees WHERE company_id = ? AND COALESCE(kind, 'employee') = 'employee'").bind(companyId),
  ]);
- return { employees: rows.results ?? [], total: total.results?.[0]?.total ?? 0, pageSize: PAGE_SIZE };
+ return { employees: rows.results ?? [], total: total.results?.[0]?.total ?? 0, pageSize: PAGE_SIZE, page };
 }
 
 export async function nextEmployeeNumber(db, companyId) {

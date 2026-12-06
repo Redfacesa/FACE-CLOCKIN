@@ -238,6 +238,9 @@ async function route(request, env, url, ctx) {
  if (url.pathname === "/api/v1/attendance" && request.method === "GET") return json(await apiAttendance(request, env, url));
  if (url.pathname === "/api/v1/sites" && request.method === "GET") return json(await apiSites(request, env));
  if (url.pathname === "/api/v1/presence" && request.method === "GET") return json(await apiPresence(request, env, url));
+ if (url.pathname === "/api/v1/employees" && request.method === "GET") return json(await apiEmployees(request, env, url));
+ if (url.pathname === "/api/v1/employees" && request.method === "POST") return json(await apiCreateEmployee(request, env));
+ if (url.pathname === "/api/v1/stations" && request.method === "GET") return json(await apiStations(request, env));
  if (url.pathname === "/api/identify" && request.method === "POST") return json(await identify(request, env));
  if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env, ctx));
  if (url.pathname.startsWith("/v/")) return phone(request, env, url, ctx);
@@ -1459,18 +1462,32 @@ async function clock(request, env, ctx) {
  action: body.action,
  clientEventId: body.clientEventId,
  token: resolved.token,
+ gps: body.gps || null,
  now: { iso: new Date().toISOString(), workDate: now.workDate },
  });
  const webhookType = recorded.event_type === "CLOCK_OUT" ? "attendance.clock_out" : "attendance.clock_in";
  scheduleWebhook(ctx, env.DB, resolved.station.company_id, webhookType, {
  attendance_event_id: recorded.id,
+ employee_id: resolved.employee.id,
  subject_id: resolved.employee.id,
+ email: resolved.employee.email || null,
  station_id: resolved.station.id,
  site_id: resolved.station.site_id || null,
  method: recorded.method,
  event_type: recorded.event_type,
  work_date: recorded.work_date,
  occurred_at: recorded.occurred_at,
+ latitude: recorded.latitude ?? null,
+ longitude: recorded.longitude ?? null,
+ accuracy_m: recorded.accuracy_m ?? null,
+ gps:
+ recorded.latitude != null && recorded.longitude != null
+ ? {
+ latitude: recorded.latitude,
+ longitude: recorded.longitude,
+ accuracy_m: recorded.accuracy_m,
+ }
+ : null,
  });
  scheduleClockAlerts(ctx, env, {
  companyId: resolved.station.company_id,
@@ -1493,6 +1510,14 @@ async function clock(request, env, ctx) {
  timeLabel: now.timeLabel,
  dateLabel: now.dateLabel,
  workDate: recorded.work_date,
+ gps:
+ recorded.latitude != null && recorded.longitude != null
+ ? {
+ latitude: recorded.latitude,
+ longitude: recorded.longitude,
+ accuracy_m: recorded.accuracy_m,
+ }
+ : null,
  };
 }
 
@@ -1552,6 +1577,89 @@ async function phone(request, env, url, ctx) {
  }
  }
  return html(phoneConfirmPage({ name: employee?.first_name ?? "there", action, token }));
+}
+
+async function apiEmployees(request, env, url) {
+ const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+ if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+ const company = await env.DB.prepare("SELECT name FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
+ if (!company) throw httpError("That company is not active.", 404, "company_missing");
+ const page = Math.max(0, Number(url.searchParams.get("page") || 0) || 0);
+ const listed = await listEmployees(env.DB, companyId, page);
+ return {
+  company: company.name,
+  companyId,
+  page: listed.page ?? page,
+  pageSize: listed.pageSize,
+  total: listed.total,
+  employees: (listed.employees || []).map((row) => ({
+   id: row.id,
+   employeeNumber: row.employee_number,
+   firstName: row.first_name,
+   lastName: row.last_name,
+   fullName: `${row.first_name || ""} ${row.last_name || ""}`.trim(),
+   email: row.email || null,
+   roleTitle: row.role_title || null,
+   department: row.department_name || null,
+   status: row.status,
+   faceReady: Number(row.face_ready) === 1,
+  })),
+ };
+}
+
+async function apiCreateEmployee(request, env) {
+ const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+ if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+ const body = await request.json();
+ const id = await createEmployee(env.DB, companyId, {
+  firstName: body.firstName || body.first_name,
+  lastName: body.lastName || body.last_name,
+  email: body.email,
+  phone: body.phone,
+  roleTitle: body.roleTitle || body.role_title || body.title,
+  employeeNumber: body.employeeNumber || body.employee_number,
+  department: body.department,
+  pin: body.pin,
+ });
+ const row = await env.DB.prepare(
+  `SELECT id, employee_number, first_name, last_name, email, role_title, status FROM employees WHERE id = ? AND company_id = ?`,
+ ).bind(id, companyId).first();
+ return {
+  ok: true,
+  employee: {
+   id: row.id,
+   employeeNumber: row.employee_number,
+   firstName: row.first_name,
+   lastName: row.last_name,
+   fullName: `${row.first_name || ""} ${row.last_name || ""}`.trim(),
+   email: row.email || null,
+   roleTitle: row.role_title || null,
+   status: row.status,
+   faceReady: false,
+   faceEnrollUrl: `${new URL(request.url).origin}/app/employees/${row.id}`,
+  },
+ };
+}
+
+async function apiStations(request, env) {
+ const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+ if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+ const company = await env.DB.prepare("SELECT name FROM companies WHERE id = ? AND status = 'active'").bind(companyId).first();
+ if (!company) throw httpError("That company is not active.", 404, "company_missing");
+ const stations = await listStations(env.DB, companyId);
+ const origin = new URL(request.url).origin;
+ return {
+  company: company.name,
+  stations: (stations || []).map((station) => ({
+   id: station.id,
+   name: station.name,
+   status: station.status,
+   publicCode: station.public_code,
+   location: station.location || null,
+   methods: String(station.methods || "nfc,qr,pin,face").split(","),
+   liveUrl: station.public_code ? `${origin}/s/${station.public_code}` : null,
+  })),
+ };
 }
 
 async function apiAttendance(request, env, url) {

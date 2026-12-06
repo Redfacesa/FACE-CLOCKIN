@@ -226,7 +226,20 @@ export async function confirmChallenge(db, token) {
   return { ok: true, employee, businessName: station?.business_name ?? "" };
 }
 
-export async function recordAttendance(db, { employee, station, method, action, clientEventId, token, now }) {
+function normalizeGps(gps) {
+  if (!gps || typeof gps !== "object") return null;
+  const latitude = Number(gps.latitude ?? gps.lat);
+  const longitude = Number(gps.longitude ?? gps.lng ?? gps.lon);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  const accuracy = Number(gps.accuracy_m ?? gps.accuracy);
+  return {
+    latitude,
+    longitude,
+    accuracy_m: Number.isFinite(accuracy) ? accuracy : null,
+  };
+}
+
+export async function recordAttendance(db, { employee, station, method, action, clientEventId, token, now, gps }) {
   if (clientEventId) {
     const existing = await db
       .prepare("SELECT id, event_type, method, occurred_at, work_date FROM attendance_events WHERE client_event_id = ?")
@@ -247,12 +260,13 @@ export async function recordAttendance(db, { employee, station, method, action, 
 
   const id = crypto.randomUUID();
   const assignmentId = await soleOpenJobId(db, station.company_id, employee.id);
+  const location = normalizeGps(gps);
   const statements = [
     db
       .prepare(
         `INSERT INTO attendance_events
-         (id, employee_id, business_id, company_id, station_id, event_type, method, occurred_at, work_date, client_event_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, employee_id, business_id, company_id, station_id, event_type, method, occurred_at, work_date, client_event_id, latitude, longitude, accuracy_m)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -265,6 +279,9 @@ export async function recordAttendance(db, { employee, station, method, action, 
         now.iso,
         now.workDate,
         clientEventId ?? null,
+        location?.latitude ?? null,
+        location?.longitude ?? null,
+        location?.accuracy_m ?? null,
       ),
     ...clockDualWriteStatements(db, {
       companyId: station.company_id,
@@ -283,7 +300,17 @@ export async function recordAttendance(db, { employee, station, method, action, 
     );
   }
   await db.batch(statements);
-  return { id, event_type: action, method, occurred_at: now.iso, work_date: now.workDate, assignment_id: assignmentId };
+  return {
+    id,
+    event_type: action,
+    method,
+    occurred_at: now.iso,
+    work_date: now.workDate,
+    assignment_id: assignmentId,
+    latitude: location?.latitude ?? null,
+    longitude: location?.longitude ?? null,
+    accuracy_m: location?.accuracy_m ?? null,
+  };
 }
 
 /** Visitor access at a zoned station: enter or exit (no attendance punch). */
