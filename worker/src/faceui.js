@@ -602,6 +602,7 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             return;
           }
           try {
+            if (faceapi.tf && typeof faceapi.tf.ready === "function") await faceapi.tf.ready();
             if (!video.videoWidth) {
               state.textContent = "Camera ready. Waiting for the picture…";
               setTone("attention", "Camera ready");
@@ -609,9 +610,20 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             } else if (Date.now() < flashUntil) {
               drawWire(latest, "#3ddc84");
             } else {
-              const faces = enroll
-                ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
-                : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+              let faces;
+              try {
+                faces = enroll
+                  ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
+                  : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+              } catch (detectError) {
+                const hint = String(detectError?.message || "");
+                if (/wasm|backend|tf\\.ready/i.test(hint) && faceapi.tf) {
+                  await faceRuntime.ensureTensorFlow(faceapi);
+                  faces = enroll
+                    ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
+                    : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+                } else throw detectError;
+              }
               const found = faces.length === 1 ? faces[0] : null;
               const dim = found ? sceneBrightness() : 0;
               if (faces.length > 1) {
@@ -904,11 +916,15 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           }
         }
       } catch (error) {
-        state.textContent = error.message || "The camera could not start.";
+        const hint = String(error?.message || "");
+        state.textContent = /wasm|backend|tf\\.ready/i.test(hint)
+          ? "Face recognition is still starting. Wait a few seconds, then tap Start registration again."
+          : (error.message || "The camera could not start.");
         setTone("attention", "Face positioning");
         hideBusy();
       }
     };
+    faceRuntime.ensureModels().catch(function () {});
     function setTone(tone, label) {
       box.dataset.tone = tone;
       frame.dataset.tone = tone;

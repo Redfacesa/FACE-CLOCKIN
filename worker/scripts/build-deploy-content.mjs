@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const files = ["src/index.js", "src/clock.js", "src/crypto.js", "src/db.js", "src/page.js", "src/auth.js", "src/platform.js", "src/manage.js", "src/mail.js", "src/mail-templates.js", "src/brand.js", "src/brand-assets.js", "src/faceui.js", "src/face-index.js", "src/payroll.js", "src/site.js", "src/landing.js", "src/pricing.js", "src/ops.js", "src/access.js", "src/industry-templates.js", "src/integrations.js", "src/audit.js", "src/alerts.js", "vendor/uqr.mjs"];
+const files = ["src/index.js", "src/clock.js", "src/crypto.js", "src/db.js", "src/page.js", "src/auth.js", "src/platform.js", "src/manage.js", "src/mail.js", "src/mail-templates.js", "src/brand.js", "src/brand-assets.js", "src/face-runtime.js", "src/faceui.js", "src/face-index.js", "src/payroll.js", "src/site.js", "src/landing.js", "src/pricing.js", "src/ops.js", "src/access.js", "src/industry-templates.js", "src/integrations.js", "src/audit.js", "src/alerts.js", "vendor/uqr.mjs"];
 const modules = files.map((name) => ({ name, b64: Buffer.from(readFileSync(join(root, name), "utf8")).toString("base64") }));
 
 const code = `async () => {
