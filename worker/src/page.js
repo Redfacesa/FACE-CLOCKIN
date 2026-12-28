@@ -492,6 +492,13 @@ export function kioskPage(code) {
  document.querySelector("#qr").onclick = () => startQr().catch((error) => { document.querySelector("#home-error").textContent = error.message; });
  document.querySelector("#face").onclick = startFace;
  document.querySelector("#pin").onclick = startPin;
+ const params = new URLSearchParams(location.search);
+ const embedIntent = params.get("intent");
+ const embedMethod = params.get("method");
+ if (embedIntent === "CLOCK_IN" || embedIntent === "CLOCK_OUT") {
+ showMethods(embedIntent);
+ if (embedMethod === "face") startFace();
+ }
  }
  boot().catch((error) => { document.querySelector("#home-error").textContent = error.message; });
  </script>

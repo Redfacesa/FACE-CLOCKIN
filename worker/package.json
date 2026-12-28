@@ -9,6 +9,7 @@
     "upload": "node scripts/upload.mjs"
   },
   "devDependencies": {
-    "cf": "^1.0.0-rc"
+    "cf": "^1.0.0-rc",
+    "wrangler": "^4.177.0"
   }
 }
