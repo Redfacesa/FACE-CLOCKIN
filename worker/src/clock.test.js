@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyFace, matchFace, publicEmployee, suggestedAction } from "./clock.js";
+import { classifyFace, matchFace, publicEmployee, punchCooldownActive, suggestedAction } from "./clock.js";
 import { hashSecret, issueFaceTicket, verifyFaceTicket, verifySecret } from "./crypto.js";
 
 test("a later tap offers clock-out only after a clock-in", () => {
   assert.equal(suggestedAction(null), "CLOCK_IN");
   assert.equal(suggestedAction("CLOCK_OUT"), "CLOCK_IN");
   assert.equal(suggestedAction("CLOCK_IN"), "CLOCK_OUT");
+});
+
+test("a punch stays locked for a short cooldown so a face cannot reverse itself", () => {
+  const now = Date.parse("2026-12-29T10:02:46.105Z");
+  assert.equal(punchCooldownActive("2026-12-29T10:02:36.712Z", now), true);
+  assert.equal(punchCooldownActive("2026-12-29T10:01:00.000Z", now), false);
+  assert.equal(punchCooldownActive(null, now), false);
 });
 
 test("a face matches its own template and rejects a different one", () => {

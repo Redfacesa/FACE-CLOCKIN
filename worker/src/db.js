@@ -1,4 +1,4 @@
-import { classifyFace, suggestedAction } from "./clock.js";
+import { classifyFace, punchCooldownActive, suggestedAction } from "./clock.js";
 import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
 import { queryFaceCandidates } from "./face-index.js";
 import { clockDualWriteStatements, soleOpenJobId } from "./ops.js";
@@ -256,6 +256,9 @@ export async function recordAttendance(db, { employee, station, method, action, 
       409,
       "action_conflict",
     );
+  }
+  if (punchCooldownActive(latest?.occurred_at)) {
+    throw httpError("Attendance already recorded. Step away, then clock again when you leave.", 409, "punch_cooldown");
   }
 
   const id = crypto.randomUUID();

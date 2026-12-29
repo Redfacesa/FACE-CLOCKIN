@@ -42,6 +42,16 @@ export function suggestedAction(lastEventType) {
   return lastEventType === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN";
 }
 
+/** Stop a face still in frame from immediately reversing the last punch. */
+export const PUNCH_COOLDOWN_MS = 45_000;
+
+export function punchCooldownActive(lastOccurredAt, nowMs = Date.now(), windowMs = PUNCH_COOLDOWN_MS) {
+  if (!lastOccurredAt) return false;
+  const lastMs = Date.parse(lastOccurredAt);
+  if (!Number.isFinite(lastMs)) return false;
+  return nowMs - lastMs < windowMs;
+}
+
 export function zonedNow(date = new Date(), timeZone = "Africa/Johannesburg") {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone,

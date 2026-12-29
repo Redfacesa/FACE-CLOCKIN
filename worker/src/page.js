@@ -280,7 +280,15 @@ export function kioskPage(code) {
  showFlow('<div class="success-card"><div class="success-tick" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 25.5 L20.5 34 L36 15.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1><p class="muted" style="margin-top:12px">Ready for the next person</p></div><p><button class="primary" id="done" type="button">Next person</button></p>');
  document.querySelector("#done").onclick = readyForNext;
  clearSuccessTimer();
- successTimer = setTimeout(() => readyForNext(), 2400);
+ const embedDone = new URLSearchParams(location.search).get("method") === "face" || new URLSearchParams(location.search).get("intent");
+ successTimer = setTimeout(() => {
+  if (embedDone) {
+   stopAllReaders();
+   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   return;
+  }
+  readyForNext();
+ }, 2400);
  }
 
  async function startNfc() {
@@ -481,7 +489,15 @@ export function kioskPage(code) {
  const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
  clearIdle();
  clearSuccessTimer();
- successTimer = setTimeout(() => readyForNext(), 2200);
+ const embed = new URLSearchParams(location.search).get("method") === "face" || new URLSearchParams(location.search).get("intent");
+ successTimer = setTimeout(() => {
+  if (embed) {
+   stopAllReaders();
+   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   return;
+  }
+  readyForNext();
+ }, 2200);
  return greeting;
  };
  document.querySelector("#face-back").onclick = () => readyForNext();

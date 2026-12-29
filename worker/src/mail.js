@@ -56,8 +56,14 @@ export async function sendSignupAlert(env, { companyName, ownerName, email, busi
  "",
  BRAND.company,
  ].join("\n");
+ const recipients = [...new Set([
+  DEFAULT_FROM,
+  "manace@redfacepay.co.za",
+  "info@redfacepay.co.za",
+  ...String(env.PLATFORM_ADMINS || "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean),
+ ])];
  await mailApiSend(env, {
- to: DEFAULT_FROM,
+ to: recipients,
  displayName: `${BRAND.companyShort} Workforce`,
  subject: `New business application: ${companyName}`,
  text,

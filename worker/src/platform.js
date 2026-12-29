@@ -206,6 +206,23 @@ export async function createEmployee(db, companyId, input) {
  return id;
 }
 
+export async function updateEmployeeClockIdentity(db, companyId, employeeId, input) {
+ const employee = await employeeInCompany(db, companyId, employeeId);
+ if (!employee) throw httpError("That employee is not in this company.", 404, "employee_missing");
+ const typedNumber = String(input.employeeNumber ?? input.employee_number ?? "").trim().toUpperCase();
+ if (typedNumber) {
+  const taken = await db
+   .prepare("SELECT id FROM employees WHERE company_id = ? AND upper(employee_number) = ? AND id != ?")
+   .bind(companyId, typedNumber, employeeId)
+   .first();
+  if (taken) throw httpError("That employee number is already used.", 409, "number_taken");
+  await db.prepare("UPDATE employees SET employee_number = ? WHERE id = ? AND company_id = ?").bind(typedNumber, employeeId, companyId).run();
+ }
+ const pin = String(input.pin ?? "").trim();
+ if (pin) await issuePin(db, companyId, employeeId, pin);
+ return employeeInCompany(db, companyId, employeeId);
+}
+
 export async function listStations(db, companyId) {
  const rows = await db
  .prepare(

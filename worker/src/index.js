@@ -98,7 +98,7 @@ import {
  startAssignment,
 } from "./ops.js";
 import { applyIndustryTemplate } from "./industry-templates.js";
-import { sendMonthlyReportEmail, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
+import { sendMonthlyReportEmail, sendOpsAlert, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
 import { isComplimentaryEmail, monthlyZarCents, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
@@ -109,6 +109,7 @@ import {
  confirmCredential,
  consentRows,
  createEmployee,
+ updateEmployeeClockIdentity,
  createLeave,
  createStation,
  currentUser,
@@ -240,6 +241,10 @@ async function route(request, env, url, ctx) {
  if (url.pathname === "/api/v1/presence" && request.method === "GET") return json(await apiPresence(request, env, url));
  if (url.pathname === "/api/v1/employees" && request.method === "GET") return json(await apiEmployees(request, env, url));
  if (url.pathname === "/api/v1/employees" && request.method === "POST") return json(await apiCreateEmployee(request, env));
+ const employeeApiMatch = url.pathname.match(/^\/api\/v1\/employees\/([^/]+)$/);
+ if (employeeApiMatch && (request.method === "PATCH" || request.method === "PUT" || request.method === "POST")) {
+  return json(await apiUpdateEmployee(request, env, decodeURIComponent(employeeApiMatch[1])));
+ }
  if (url.pathname === "/api/v1/stations" && request.method === "GET") return json(await apiStations(request, env));
  if (url.pathname === "/api/identify" && request.method === "POST") return json(await identify(request, env));
  if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env, ctx));
@@ -541,6 +546,7 @@ async function dashboard(request, env, url, ctx) {
  const form = await request.formData();
  try {
  const createdId = await createEmployee(env.DB, user.company_id, Object.fromEntries(form));
+ await notifyEmployeeAdded(env, user, createdId);
  return redirect(`/app/employees/${createdId}?added=1`);
  } catch (error) {
  if (!error.status) throw error;
@@ -630,6 +636,7 @@ async function dashboard(request, env, url, ctx) {
  const body = await request.json();
  if (body.consent !== true) throw httpError("Confirm biometric consent before saving a face template.", 400, "consent_required");
  const captured = await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
+ await notifyFaceEnrolled(env, user.company_id, faceMatch[1]);
  try {
  const { upsertFaceVectors, deleteFaceVectors } = await import("./face-index.js");
  await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1] });
@@ -1621,6 +1628,7 @@ async function apiCreateEmployee(request, env) {
   department: body.department,
   pin: body.pin,
  });
+ await notifyEmployeeAdded(env, { company_id: companyId, email: "api" }, id);
  const row = await env.DB.prepare(
   `SELECT id, employee_number, first_name, last_name, email, role_title, status FROM employees WHERE id = ? AND company_id = ?`,
  ).bind(id, companyId).first();
@@ -1639,6 +1647,80 @@ async function apiCreateEmployee(request, env) {
    faceEnrollUrl: `${new URL(request.url).origin}/app/employees/${row.id}`,
   },
  };
+}
+
+async function apiUpdateEmployee(request, env, employeeId) {
+ const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+ if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+ const body = await request.json();
+ const row = await updateEmployeeClockIdentity(env.DB, companyId, employeeId, body || {});
+ return {
+  ok: true,
+  employee: {
+   id: row.id,
+   employeeNumber: row.employee_number,
+   firstName: row.first_name,
+   lastName: row.last_name,
+   fullName: `${row.first_name || ""} ${row.last_name || ""}`.trim(),
+   email: row.email || null,
+  },
+ };
+}
+
+async function notifyOps(env, { companyId, title, summary, rows }) {
+ try {
+  const company = await env.DB.prepare("SELECT name, contact_email FROM companies WHERE id = ?").bind(companyId).first();
+  const recipients = [...new Set([
+   "info@redface.co.za",
+   "manace@redfacepay.co.za",
+   "info@redfacepay.co.za",
+   company?.contact_email,
+  ].filter(Boolean).map((item) => String(item).trim().toLowerCase()))];
+  for (const to of recipients) {
+   await sendOpsAlert(env, {
+    to,
+    companyName: company?.name || "Clok It",
+    title,
+    summary,
+    rows,
+    ctaHref: "https://tryclockin.co.za/app/employees",
+    ctaLabel: "Open employees",
+   });
+  }
+ } catch (error) {
+  console.log(JSON.stringify({ event: "ops_notify_failed", error: String(error?.message || error) }));
+ }
+}
+
+async function notifyEmployeeAdded(env, user, employeeId) {
+ const row = await employeeInCompany(env.DB, user.company_id, employeeId);
+ if (!row) return;
+ const name = `${row.first_name || ""} ${row.last_name || ""}`.trim() || "Employee";
+ await notifyOps(env, {
+  companyId: user.company_id,
+  title: `New employee on Clok It · ${name}`,
+  summary: `${name} was added to Clok It. Register their face so they can clock in. If the face fails they can use employee number and PIN.`,
+  rows: [
+   ["Person", name],
+   ["Employee number", row.employee_number || ""],
+   ["Email", row.email || ""],
+  ],
+ });
+}
+
+async function notifyFaceEnrolled(env, companyId, employeeId) {
+ const row = await employeeInCompany(env.DB, companyId, employeeId);
+ if (!row) return;
+ const name = `${row.first_name || ""} ${row.last_name || ""}`.trim() || "Employee";
+ await notifyOps(env, {
+  companyId,
+  title: `Face registered · ${name}`,
+  summary: `${name} registered a face on Clok It and can clock with the camera.`,
+  rows: [
+   ["Person", name],
+   ["Employee number", row.employee_number || ""],
+  ],
+ });
 }
 
 async function apiStations(request, env) {

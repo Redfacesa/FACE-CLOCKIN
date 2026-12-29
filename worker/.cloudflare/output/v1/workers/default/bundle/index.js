@@ -244,6 +244,12 @@ function classifyFace(probe, templates) {
 function suggestedAction(lastEventType) {
   return lastEventType === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN";
 }
+function punchCooldownActive(lastOccurredAt, nowMs = Date.now(), windowMs = PUNCH_COOLDOWN_MS) {
+  if (!lastOccurredAt) return false;
+  const lastMs = Date.parse(lastOccurredAt);
+  if (!Number.isFinite(lastMs)) return false;
+  return nowMs - lastMs < windowMs;
+}
 function zonedNow(date = /* @__PURE__ */ new Date(), timeZone = "Africa/Johannesburg") {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone,
@@ -301,7 +307,7 @@ function publicEmployee(row, { hasFace = null } = {}) {
     }
   };
 }
-var METHODS;
+var METHODS, PUNCH_COOLDOWN_MS;
 var init_clock = __esm({
   "src/clock.js"() {
     METHODS = {
@@ -312,6 +318,8 @@ var init_clock = __esm({
     };
     __name(classifyFace, "classifyFace");
     __name(suggestedAction, "suggestedAction");
+    PUNCH_COOLDOWN_MS = 45e3;
+    __name(punchCooldownActive, "punchCooldownActive");
     __name(zonedNow, "zonedNow");
     __name(minutesInZone, "minutesInZone");
     __name(initials, "initials");
@@ -2302,6 +2310,9 @@ async function recordAttendance(db, { employee, station, method, action, clientE
       "action_conflict"
     );
   }
+  if (punchCooldownActive(latest?.occurred_at)) {
+    throw httpError3("Attendance already recorded. Step away, then clock again when you leave.", 409, "punch_cooldown");
+  }
   const id = crypto.randomUUID();
   const assignmentId = await soleOpenJobId(db, station.company_id, employee.id);
   const location = normalizeGps(gps);
@@ -2561,6 +2572,7 @@ __export(platform_exports, {
   saveTrustSettings: () => saveTrustSettings,
   stationDirectory: () => stationDirectory,
   subscriptionFor: () => subscriptionFor,
+  updateEmployeeClockIdentity: () => updateEmployeeClockIdentity,
   updateStation: () => updateStation,
   verificationFor: () => verificationFor,
   withdrawFaceConsent: () => withdrawFaceConsent
@@ -2742,6 +2754,19 @@ async function createEmployee(db, companyId, input) {
   ).bind(id, companyId, companyId, departmentId, roleId, employeeNumber, firstName, lastName, roleTitle, blank(input.phone), blank(input.email), pin ? await hashSecret(pin, id) : null, now).run();
   if (pin) await issuePin(db, companyId, id, pin);
   return id;
+}
+async function updateEmployeeClockIdentity(db, companyId, employeeId, input) {
+  const employee = await employeeInCompany(db, companyId, employeeId);
+  if (!employee) throw httpError3("That employee is not in this company.", 404, "employee_missing");
+  const typedNumber = String(input.employeeNumber ?? input.employee_number ?? "").trim().toUpperCase();
+  if (typedNumber) {
+    const taken = await db.prepare("SELECT id FROM employees WHERE company_id = ? AND upper(employee_number) = ? AND id != ?").bind(companyId, typedNumber, employeeId).first();
+    if (taken) throw httpError3("That employee number is already used.", 409, "number_taken");
+    await db.prepare("UPDATE employees SET employee_number = ? WHERE id = ? AND company_id = ?").bind(typedNumber, employeeId, companyId).run();
+  }
+  const pin = String(input.pin ?? "").trim();
+  if (pin) await issuePin(db, companyId, employeeId, pin);
+  return employeeInCompany(db, companyId, employeeId);
 }
 async function listStations(db, companyId) {
   const rows = await db.prepare(
@@ -3566,6 +3591,7 @@ var init_platform = __esm({
     __name(listEmployees, "listEmployees");
     __name(nextEmployeeNumber, "nextEmployeeNumber");
     __name(createEmployee, "createEmployee");
+    __name(updateEmployeeClockIdentity, "updateEmployeeClockIdentity");
     __name(listStations, "listStations");
     __name(createStation, "createStation");
     __name(listTeam, "listTeam");
@@ -8297,8 +8323,14 @@ async function sendSignupAlert(env, { companyName, ownerName, email, businessTyp
     "",
     BRAND.company
   ].join("\n");
+  const recipients = [.../* @__PURE__ */ new Set([
+    DEFAULT_FROM,
+    "manace@redfacepay.co.za",
+    "info@redfacepay.co.za",
+    ...String(env.PLATFORM_ADMINS || "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean)
+  ])];
   await mailApiSend(env, {
-    to: DEFAULT_FROM,
+    to: recipients,
     displayName: `${BRAND.companyShort} Workforce`,
     subject: `New business application: ${companyName}`,
     text,
@@ -8975,7 +9007,15 @@ function kioskPage(code) {
  showFlow('<div class="success-card"><div class="success-tick" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 25.5 L20.5 34 L36 15.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="muted">' + detail + '</p><div class="time">' + result.timeLabel + '</div><h1>' + headline + '</h1><p class="muted" style="margin-top:12px">Ready for the next person</p></div><p><button class="primary" id="done" type="button">Next person</button></p>');
  document.querySelector("#done").onclick = readyForNext;
  clearSuccessTimer();
- successTimer = setTimeout(() => readyForNext(), 2400);
+ const embedDone = new URLSearchParams(location.search).get("method") === "face" || new URLSearchParams(location.search).get("intent");
+ successTimer = setTimeout(() => {
+  if (embedDone) {
+   stopAllReaders();
+   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   return;
+  }
+  readyForNext();
+ }, 2400);
  }
 
  async function startNfc() {
@@ -9176,7 +9216,15 @@ function kioskPage(code) {
  const greeting = leaving ? "Goodbye, " + name + "." : "Welcome back, " + name + ".";
  clearIdle();
  clearSuccessTimer();
- successTimer = setTimeout(() => readyForNext(), 2200);
+ const embed = new URLSearchParams(location.search).get("method") === "face" || new URLSearchParams(location.search).get("intent");
+ successTimer = setTimeout(() => {
+  if (embed) {
+   stopAllReaders();
+   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   return;
+  }
+  readyForNext();
+ }, 2200);
  return greeting;
  };
  document.querySelector("#face-back").onclick = () => readyForNext();
@@ -9299,6 +9347,10 @@ async function route(request, env, url, ctx) {
   if (url.pathname === "/api/v1/presence" && request.method === "GET") return json(await apiPresence(request, env, url));
   if (url.pathname === "/api/v1/employees" && request.method === "GET") return json(await apiEmployees(request, env, url));
   if (url.pathname === "/api/v1/employees" && request.method === "POST") return json(await apiCreateEmployee(request, env));
+  const employeeApiMatch = url.pathname.match(/^\/api\/v1\/employees\/([^/]+)$/);
+  if (employeeApiMatch && (request.method === "PATCH" || request.method === "PUT" || request.method === "POST")) {
+    return json(await apiUpdateEmployee(request, env, decodeURIComponent(employeeApiMatch[1])));
+  }
   if (url.pathname === "/api/v1/stations" && request.method === "GET") return json(await apiStations(request, env));
   if (url.pathname === "/api/identify" && request.method === "POST") return json(await identify(request, env));
   if (url.pathname === "/api/clock" && request.method === "POST") return json(await clock(request, env, ctx));
@@ -9594,6 +9646,7 @@ async function dashboard(request, env, url, ctx) {
       const form = await request.formData();
       try {
         const createdId = await createEmployee(env.DB, user.company_id, Object.fromEntries(form));
+        await notifyEmployeeAdded(env, user, createdId);
         return redirect(`/app/employees/${createdId}?added=1`);
       } catch (error) {
         if (!error.status) throw error;
@@ -9680,6 +9733,7 @@ async function dashboard(request, env, url, ctx) {
     const body = await request.json();
     if (body.consent !== true) throw httpError3("Confirm biometric consent before saving a face template.", 400, "consent_required");
     const captured = await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
+    await notifyFaceEnrolled(env, user.company_id, faceMatch[1]);
     try {
       const { upsertFaceVectors: upsertFaceVectors2, deleteFaceVectors: deleteFaceVectors2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
       await deleteFaceVectors2(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1] });
@@ -10640,6 +10694,7 @@ async function apiCreateEmployee(request, env) {
     department: body.department,
     pin: body.pin
   });
+  await notifyEmployeeAdded(env, { company_id: companyId, email: "api" }, id);
   const row = await env.DB.prepare(
     `SELECT id, employee_number, first_name, last_name, email, role_title, status FROM employees WHERE id = ? AND company_id = ?`
   ).bind(id, companyId).first();
@@ -10660,6 +10715,80 @@ async function apiCreateEmployee(request, env) {
   };
 }
 __name(apiCreateEmployee, "apiCreateEmployee");
+async function apiUpdateEmployee(request, env, employeeId) {
+  const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+  if (!companyId) throw httpError3("Use the company API token from Settings.", 401, "api_rejected");
+  const body = await request.json();
+  const row = await updateEmployeeClockIdentity(env.DB, companyId, employeeId, body || {});
+  return {
+    ok: true,
+    employee: {
+      id: row.id,
+      employeeNumber: row.employee_number,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      fullName: `${row.first_name || ""} ${row.last_name || ""}`.trim(),
+      email: row.email || null
+    }
+  };
+}
+__name(apiUpdateEmployee, "apiUpdateEmployee");
+async function notifyOps(env, { companyId, title, summary, rows }) {
+  try {
+    const company = await env.DB.prepare("SELECT name, contact_email FROM companies WHERE id = ?").bind(companyId).first();
+    const recipients = [...new Set([
+      "info@redface.co.za",
+      "manace@redfacepay.co.za",
+      "info@redfacepay.co.za",
+      company?.contact_email
+    ].filter(Boolean).map((item) => String(item).trim().toLowerCase()))];
+    for (const to of recipients) {
+      await sendOpsAlert(env, {
+        to,
+        companyName: company?.name || "Clok It",
+        title,
+        summary,
+        rows,
+        ctaHref: "https://tryclockin.co.za/app/employees",
+        ctaLabel: "Open employees"
+      });
+    }
+  } catch (error) {
+    console.log(JSON.stringify({ event: "ops_notify_failed", error: String(error?.message || error) }));
+  }
+}
+__name(notifyOps, "notifyOps");
+async function notifyEmployeeAdded(env, user, employeeId) {
+  const row = await employeeInCompany(env.DB, user.company_id, employeeId);
+  if (!row) return;
+  const name = `${row.first_name || ""} ${row.last_name || ""}`.trim() || "Employee";
+  await notifyOps(env, {
+    companyId: user.company_id,
+    title: `New employee on Clok It \xB7 ${name}`,
+    summary: `${name} was added to Clok It. Register their face so they can clock in. If the face fails they can use employee number and PIN.`,
+    rows: [
+      ["Person", name],
+      ["Employee number", row.employee_number || ""],
+      ["Email", row.email || ""]
+    ]
+  });
+}
+__name(notifyEmployeeAdded, "notifyEmployeeAdded");
+async function notifyFaceEnrolled(env, companyId, employeeId) {
+  const row = await employeeInCompany(env.DB, companyId, employeeId);
+  if (!row) return;
+  const name = `${row.first_name || ""} ${row.last_name || ""}`.trim() || "Employee";
+  await notifyOps(env, {
+    companyId,
+    title: `Face registered \xB7 ${name}`,
+    summary: `${name} registered a face on Clok It and can clock with the camera.`,
+    rows: [
+      ["Person", name],
+      ["Employee number", row.employee_number || ""]
+    ]
+  });
+}
+__name(notifyFaceEnrolled, "notifyFaceEnrolled");
 async function apiStations(request, env) {
   const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
   if (!companyId) throw httpError3("Use the company API token from Settings.", 401, "api_rejected");
