@@ -178,7 +178,12 @@ export default {
  try { await recordIncident(env.DB, { path: url.pathname, status, code: error.code, message: error.message || message }); } catch { /* the original failure still has to be shown */ }
  }
  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/v/") || url.pathname.endsWith("/face")) {
- return timed(json({ error: message, code: error.code || "error" }, status), started);
+ return timed(json({
+ error: message,
+ code: error.code || "error",
+ attendanceEventId: error.attendanceEventId || null,
+ eventType: error.eventType || null,
+ }, status), started);
  }
  return timed(html(`<p>${escapeText(message)}</p> <p><a href="/">Back</a></p>`, status), started);
  }
@@ -237,6 +242,10 @@ async function route(request, env, url, ctx) {
  return json(await qrStatus(decodeURIComponent(url.pathname.slice("/api/qr/".length)), env));
  }
  if (url.pathname === "/api/v1/attendance" && request.method === "GET") return json(await apiAttendance(request, env, url));
+ const attendanceEventMatch = url.pathname.match(/^\/api\/v1\/attendance\/events\/([^/]+)$/);
+ if (attendanceEventMatch && request.method === "GET") {
+  return json(await apiAttendanceEvent(request, env, decodeURIComponent(attendanceEventMatch[1])));
+ }
  if (url.pathname === "/api/v1/sites" && request.method === "GET") return json(await apiSites(request, env));
  if (url.pathname === "/api/v1/presence" && request.method === "GET") return json(await apiPresence(request, env, url));
  if (url.pathname === "/api/v1/employees" && request.method === "GET") return json(await apiEmployees(request, env, url));
@@ -1517,6 +1526,7 @@ async function clock(request, env, ctx) {
  timeLabel: now.timeLabel,
  dateLabel: now.dateLabel,
  workDate: recorded.work_date,
+ attendanceEventId: recorded.id,
  gps:
  recorded.latitude != null && recorded.longitude != null
  ? {
@@ -1741,6 +1751,41 @@ async function apiStations(request, env) {
    methods: String(station.methods || "nfc,qr,pin,face").split(","),
    liveUrl: station.public_code ? `${origin}/s/${station.public_code}` : null,
   })),
+ };
+}
+
+async function apiAttendanceEvent(request, env, eventId) {
+ const companyId = await readApiCompany(env.DB, env.SESSION_SECRET, request.headers.get("authorization"));
+ if (!companyId) throw httpError("Use the company API token from Settings.", 401, "api_rejected");
+ const id = String(eventId || "").trim();
+ if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError("That attendance event was not found.", 404, "event_missing");
+ const row = await env.DB.prepare(
+  `SELECT e.id, e.employee_id, e.event_type, e.method, e.occurred_at, e.work_date,
+          e.latitude, e.longitude, e.accuracy_m,
+          emp.email, emp.first_name, emp.last_name, emp.status
+   FROM attendance_events e
+   JOIN employees emp ON emp.id = e.employee_id
+   WHERE e.id = ? AND e.company_id = ?`,
+ ).bind(id, companyId).first();
+ if (!row) throw httpError("That attendance event was not found.", 404, "event_missing");
+ const latest = await latestEvent(env.DB, row.employee_id, companyId);
+ return {
+  event: {
+   id: row.id,
+   employee_id: row.employee_id,
+   email: row.email || null,
+   first_name: row.first_name || null,
+   last_name: row.last_name || null,
+   status: row.status || null,
+   event_type: row.event_type,
+   method: row.method,
+   occurred_at: row.occurred_at,
+   work_date: row.work_date,
+   open: Boolean(latest?.id === row.id && row.event_type === "CLOCK_IN"),
+   latitude: row.latitude ?? null,
+   longitude: row.longitude ?? null,
+   accuracy_m: row.accuracy_m ?? null,
+  },
  };
 }
 

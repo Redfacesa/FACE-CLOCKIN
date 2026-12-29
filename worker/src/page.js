@@ -186,7 +186,12 @@ export function kioskPage(code) {
  async function api(path, body) {
  const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
  const payload = await response.json();
- if (!response.ok) throw new Error(payload.error || "The station could not verify that.");
+ if (!response.ok) {
+ const error = new Error(payload.error || "The station could not verify that.");
+ error.attendanceEventId = payload.attendanceEventId || null;
+ error.eventType = payload.eventType || null;
+ throw error;
+ }
  return payload;
  }
 
@@ -250,6 +255,7 @@ export function kioskPage(code) {
  eventType: result.eventType,
  employeeId: result.employee?.id || null,
  email: result.employee?.email || null,
+ attendanceEventId: result.attendanceEventId || null,
  gps: result.gps || null,
  workDate: result.workDate || null,
  timeLabel: result.timeLabel || null,
@@ -479,9 +485,17 @@ export function kioskPage(code) {
  });
  } catch (error) {
  const message = String(error?.message || "");
- if (/already clocked in/i.test(message)) throw new Error("You are already clocked in.");
- if (/already clocked out/i.test(message)) throw new Error("You are already clocked out.");
- throw error;
+ if (/already clocked in/i.test(message) && error.attendanceEventId && window.parent !== window) {
+  result = {
+   eventType: "CLOCK_IN",
+   attendanceEventId: error.attendanceEventId,
+   employee: payload.employee,
+  };
+ } else {
+  if (/already clocked in/i.test(message)) throw new Error("You are already clocked in.");
+  if (/already clocked out/i.test(message)) throw new Error("You are already clocked out.");
+  throw error;
+ }
  }
  notifyParent(result);
  const leaving = result.eventType === "CLOCK_OUT";

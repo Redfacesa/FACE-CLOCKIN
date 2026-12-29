@@ -36,7 +36,7 @@ export async function kioskSnapshot(db, code) {
 export async function latestEvent(db, employeeId, companyId) {
   return db
     .prepare(
-      `SELECT event_type, occurred_at, method
+      `SELECT id, event_type, occurred_at, method
        FROM attendance_events
        WHERE employee_id = ? AND company_id = ?
        ORDER BY occurred_at DESC, id DESC
@@ -251,11 +251,14 @@ export async function recordAttendance(db, { employee, station, method, action, 
   const latest = await latestEvent(db, employee.id, station.company_id);
   const expected = suggestedAction(latest?.event_type ?? null);
   if (action !== expected) {
-    throw httpError(
+    const conflict = httpError(
       expected === "CLOCK_OUT" ? "You are already clocked in." : "You are already clocked out.",
       409,
       "action_conflict",
     );
+    conflict.attendanceEventId = latest?.id || null;
+    conflict.eventType = latest?.event_type || null;
+    throw conflict;
   }
   if (punchCooldownActive(latest?.occurred_at)) {
     throw httpError("Attendance already recorded. Step away, then clock again when you leave.", 409, "punch_cooldown");
