@@ -1,6 +1,6 @@
 import { classifyFace, punchCooldownActive, suggestedAction } from "./clock.js";
 import { lookupKey, verifyFaceTicket, verifySecret } from "./crypto.js";
-import { queryFaceCandidates } from "./face-index.js";
+import { companyFaceIndexComplete, loadActiveFaceTemplates, queryFaceCandidates } from "./face-index.js";
 import { clockDualWriteStatements, soleOpenJobId } from "./ops.js";
 import { evaluatePermission, getPresence, recordZoneEnter, recordZoneExit } from "./access.js";
 
@@ -133,11 +133,43 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
     const started = Date.now();
     let source = "d1_center";
     let templates = null;
+    const companyTemplates = async () => {
+      const rows = await loadActiveFaceTemplates(db, { companyId: station.company_id });
+      return rows.map((row) => ({ employeeId: row.employeeId, descriptor: row.descriptor }));
+    };
     try {
-      const indexed = await queryFaceCandidates(faceIndex, { companyId: station.company_id, descriptor });
-      if (indexed?.length) {
-        templates = indexed;
-        source = "vectorize";
+      const complete = faceIndex ? await companyFaceIndexComplete(db, station.company_id) : false;
+      if (complete) {
+        const indexed = await queryFaceCandidates(faceIndex, { companyId: station.company_id, descriptor });
+        let employeeIds = [...(indexed?.employeeIds ?? [])];
+        if (!employeeIds.length && indexed?.templateIds?.length) {
+          const fromTemplates = await loadActiveFaceTemplates(db, { companyId: station.company_id, templateIds: indexed.templateIds });
+          employeeIds = [...new Set(fromTemplates.map((row) => row.employeeId))];
+        }
+        if (employeeIds.length) {
+          const shortlist = await loadActiveFaceTemplates(db, { companyId: station.company_id, employeeIds });
+          const candidateTemplates = shortlist.map((row) => ({ employeeId: row.employeeId, descriptor: row.descriptor }));
+          if (candidateTemplates.length) {
+            const shortlistVerdict = classifyFace(descriptor, candidateTemplates);
+            const companyEmployeeIds = [...new Set((await loadActiveFaceTemplates(db, { companyId: station.company_id })).map((row) => row.employeeId))];
+            const covered = companyEmployeeIds.every((employeeId) => employeeIds.includes(employeeId));
+            if (shortlistVerdict.status === "match" && covered) {
+              templates = candidateTemplates;
+              source = "vectorize";
+            } else if (shortlistVerdict.status === "match") {
+              const confirmed = classifyFace(descriptor, await companyTemplates());
+              if (confirmed.status === "match" && confirmed.employeeId === shortlistVerdict.employeeId) {
+                templates = candidateTemplates;
+                source = "vectorize";
+              } else {
+                templates = await companyTemplates();
+                source = "d1_confirm";
+              }
+            }
+          }
+        }
+      } else if (faceIndex) {
+        console.log(JSON.stringify({ event: "face_index_incomplete", companyId: station.company_id }));
       }
     } catch (error) {
       console.log(JSON.stringify({ event: "face_index_query_failed", error: String(error?.message || error) }));
@@ -148,10 +180,7 @@ export async function resolveEmployee(db, { method, stationId, employeeId, emplo
       ).bind(station.company_id).all();
       templates = (centered.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
       if (!templates.length) {
-        const rows = await db.prepare(
-          "SELECT employee_id, descriptor FROM face_templates WHERE company_id = ? AND status = 'active'",
-        ).bind(station.company_id).all();
-        templates = (rows.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
+        templates = await companyTemplates();
         source = "d1_full";
       }
     }

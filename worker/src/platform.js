@@ -425,13 +425,16 @@ export async function saveFaceTemplate(db, companyId, employeeId, samples) {
  ).bind(crypto.randomUUID(), companyId, employeeId, NOTICE_VERSION, now),
  db.prepare("UPDATE face_templates SET status = 'replaced' WHERE company_id = ? AND employee_id = ? AND status = 'active'").bind(companyId, employeeId),
  ];
- for (const sample of captured) {
- statements.push(db.prepare(
- "INSERT INTO face_templates (id, company_id, employee_id, descriptor, status, created_at, pose) VALUES (?, ?, ?, ?, 'active', ?, ?)",
- ).bind(crypto.randomUUID(), companyId, employeeId, JSON.stringify(sample.descriptor), now, sample.pose));
- }
- await db.batch(statements);
- return captured;
+  const stored = [];
+  for (const sample of captured) {
+    const id = crypto.randomUUID();
+    stored.push({ id, pose: sample.pose, descriptor: sample.descriptor, companyId, employeeId });
+    statements.push(db.prepare(
+      "INSERT INTO face_templates (id, company_id, employee_id, descriptor, status, created_at, pose) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+    ).bind(id, companyId, employeeId, JSON.stringify(sample.descriptor), now, sample.pose));
+  }
+  await db.batch(statements);
+  return stored;
 }
 
 export async function deleteFace(db, companyId, employeeId) {

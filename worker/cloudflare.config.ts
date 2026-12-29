@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 export default defineConfig({
   accountId: "005bec1d73eb20962f202beec0caa958",
@@ -6,6 +6,7 @@ export default defineConfig({
     name: "tryclockin",
     entrypoint: "./src/index.js",
     compatibilityDate: "2026-11-27",
+    triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })],
     env: {
       DB: bindings.d1({
         name: "tryclockin",

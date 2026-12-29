@@ -189,7 +189,47 @@ export default {
  return timed(html(`<p>${escapeText(message)}</p> <p><a href="/">Back</a></p>`, status), started);
  }
  },
+ async scheduled(controller, env, ctx) {
+ ctx.waitUntil(runFaceIndexReconcile(env));
+ },
 };
+
+async function syncFaceIndex(env, companyId, employeeId) {
+ try {
+ const { syncEmployeeFaceIndex } = await import("./face-index.js");
+ const result = await syncEmployeeFaceIndex(env.DB, env.FACE_INDEX, { companyId, employeeId });
+ if (!result.ok) {
+ console.log(JSON.stringify({ event: "face_index_sync_failed", companyId, employeeId, reason: result.reason }));
+ try {
+ await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_sync_failed", message: result.reason || "Face index sync failed." });
+ } catch (_) {}
+ }
+ return result;
+ } catch (error) {
+ console.log(JSON.stringify({ event: "face_index_sync_failed", companyId, employeeId, error: String(error?.message || error) }));
+ try {
+ await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_sync_failed", message: String(error?.message || error) });
+ } catch (_) {}
+ return { ok: false, reason: String(error?.message || error) };
+ }
+}
+
+async function runFaceIndexReconcile(env) {
+ try {
+ const { reconcileFaceIndex } = await import("./face-index.js");
+ const result = await reconcileFaceIndex(env.DB, env.FACE_INDEX);
+ if (!result.ok) {
+ await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_reconcile_failed", message: `Face index reconcile ${result.status}: ${result.failed} failed.` });
+ }
+ return result;
+ } catch (error) {
+ console.log(JSON.stringify({ event: "face_index_reconcile_failed", error: String(error?.message || error) }));
+ try {
+ await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_reconcile_failed", message: String(error?.message || error) });
+ } catch (_) {}
+ return { ok: false, reason: String(error?.message || error) };
+ }
+}
 
 async function route(request, env, url, ctx) {
  const faceAsset = await serveFaceAsset(request, env, url.pathname, ctx);
@@ -598,24 +638,14 @@ async function dashboard(request, env, url, ctx) {
  if (faceDelete && request.method === "POST") {
  guard("face");
  await deleteFace(env.DB, user.company_id, faceDelete[1]);
- try {
- const { deleteFaceVectors } = await import("./face-index.js");
- await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceDelete[1] });
- } catch (error) {
- console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
- }
+ await syncFaceIndex(env, user.company_id, faceDelete[1]);
  return redirect(`/app/employees/${faceDelete[1]}`);
  }
  const consentWithdraw = path.match(/^\/app\/employees\/([^/]+)\/consent\/withdraw$/);
  if (consentWithdraw && request.method === "POST") {
  guard("face");
  await withdrawFaceConsent(env.DB, user.company_id, consentWithdraw[1], user.id);
- try {
- const { deleteFaceVectors } = await import("./face-index.js");
- await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: consentWithdraw[1] });
- } catch (error) {
- console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
- }
+ await syncFaceIndex(env, user.company_id, consentWithdraw[1]);
  return redirect(`/app/employees/${consentWithdraw[1]}?withdrawn=1`);
  }
  const erasureMatch = path.match(/^\/app\/employees\/([^/]+)\/erasure$/);
@@ -626,12 +656,7 @@ async function dashboard(request, env, url, ctx) {
  reason: String(form.get("reason") || ""),
  actorUserId: user.id,
  });
- try {
- const { deleteFaceVectors } = await import("./face-index.js");
- await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: erasureMatch[1] });
- } catch (error) {
- console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
- }
+ await syncFaceIndex(env, user.company_id, erasureMatch[1]);
  return redirect("/app/employees?erased=1");
  }
  const payMatch = path.match(/^\/app\/employees\/([^/]+)\/pay$/);
@@ -647,15 +672,9 @@ async function dashboard(request, env, url, ctx) {
  guard("face");
  const body = await request.json();
  if (body.consent !== true) throw httpError("Confirm biometric consent before saving a face template.", 400, "consent_required");
- const captured = await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
+ await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
  await notifyFaceEnrolled(env, user.company_id, faceMatch[1]);
- try {
- const { upsertFaceVectors, deleteFaceVectors } = await import("./face-index.js");
- await deleteFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1] });
- await upsertFaceVectors(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1], samples: captured });
- } catch (error) {
- console.log(JSON.stringify({ event: "face_index_upsert_failed", error: String(error?.message || error) }));
- }
+ await syncFaceIndex(env, user.company_id, faceMatch[1]);
  return json({ ok: true });
  }
 

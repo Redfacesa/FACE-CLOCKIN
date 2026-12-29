@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test src/clock.test.js src/payroll.test.js src/face-engine.test.js",
+    "test": "node --test src/clock.test.js src/payroll.test.js src/face-engine.test.js src/face-index.test.js",
     "dev": "cf dev",
     "deploy": "cf deploy",
     "upload": "node scripts/upload.mjs"
