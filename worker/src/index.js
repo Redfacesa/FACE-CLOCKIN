@@ -99,6 +99,7 @@ import {
 } from "./ops.js";
 import { applyIndustryTemplate } from "./industry-templates.js";
 import { sendMonthlyReportEmail, sendOpsAlert, sendPaymentReceivedEmail, sendSignupAlert, sendVerificationEmail } from "./mail.js";
+import { serveFaceAsset } from "./face-assets.js";
 import { kioskPage, phoneConfirmPage, phonePage } from "./page.js";
 import { reportCsv, reportHtml, reportPdf } from "./payroll.js";
 import { isComplimentaryEmail, monthlyZarCents, PRICING, setupProductLabel, subscriptionProductLabel } from "./pricing.js";
@@ -191,6 +192,8 @@ export default {
 };
 
 async function route(request, env, url, ctx) {
+ const faceAsset = await serveFaceAsset(request, env, url.pathname, ctx);
+ if (faceAsset) return faceAsset;
  if (url.pathname === "/assets/mail-mark.png" || url.pathname === "/assets/mail-logo.png") {
  const assets = await import("./brand-assets.js");
  const b64 = url.pathname.endsWith("mail-logo.png") ? assets.MAIL_LOGO_PNG_BASE64 : assets.MAIL_MARK_PNG_BASE64;

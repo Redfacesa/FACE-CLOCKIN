@@ -399,7 +399,19 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
         const motionTrace = [];
         const brightTrace = [];
         const samples = [];
-        const stop = () => {
+        const clearIdentityState = () => {
+          latest = null;
+          held = 0;
+          missed = 0;
+          taking = false;
+          samples.length = 0;
+          pendingSamples = [];
+          motionTrace.length = 0;
+          brightTrace.length = 0;
+          window.__lastFaceDescriptor = null;
+          window.__lastFaceTicket = null;
+        };
+        const stop = (releaseCamera = enroll) => {
           running = false;
           locked = true;
           box.classList.remove("live");
@@ -408,14 +420,21 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           if (saveButton) saveButton.hidden = true;
           if (retakeButton) retakeButton.hidden = true;
           hideBusy();
-          try { stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+          clearIdentityState();
           video.srcObject = null;
-          faceRuntime.releaseCamera();
+          if (releaseCamera) {
+            try { stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+            faceRuntime.releaseCamera();
+          } else {
+            faceRuntime.holdCamera(stream);
+          }
           const startButton = document.querySelector("#face-start");
           if (startButton) startButton.hidden = false;
           window.__stopFace = null;
+          window.__releaseFace = null;
         };
-        window.__stopFace = stop;
+        window.__stopFace = () => stop(false);
+        window.__releaseFace = () => stop(true);
         captureButton.hidden = !enroll;
         captureButton.onclick = () => { if (latest) take(latest, true); };
         if (saveButton) {
@@ -611,19 +630,18 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
               drawWire(latest, "#3ddc84");
             } else {
               let faces;
+              const detectStarted = performance.now();
               try {
-                faces = enroll
-                  ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
-                  : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+                faces = await faceapi.detectAllFaces(video, options).withFaceLandmarks();
               } catch (detectError) {
                 const hint = String(detectError?.message || "");
                 if (/wasm|backend|tf\\.ready/i.test(hint) && faceapi.tf) {
                   await faceRuntime.ensureTensorFlow(faceapi);
-                  faces = enroll
-                    ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
-                    : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+                  faces = await faceapi.detectAllFaces(video, options).withFaceLandmarks();
                 } else throw detectError;
               }
+              faceRuntime.metrics = faceRuntime.metrics || {};
+              faceRuntime.metrics.lastDetectMs = Math.round(performance.now() - detectStarted);
               const found = faces.length === 1 ? faces[0] : null;
               const dim = found ? sceneBrightness() : 0;
               if (faces.length > 1) {
@@ -726,30 +744,27 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
           let descriptor = null;
           try {
             if (!(enroll && name === "blink")) {
-              // Fresh local detect + align check immediately before auth submit.
               setTone("aligned", "Aligning");
               showBusy("Aligning");
               state.textContent = "Hold still…";
-              const full = await faceapi
-                .detectSingleFace(video, options)
-                .withFaceLandmarks()
-                .withFaceDescriptor();
-              if (!full?.descriptor || full.descriptor.length !== 128 || !full.landmarks) {
-                throw new Error(MSG.move);
-              }
+              const selected = latest && latest.landmarks ? latest : found;
+              if (!selected?.landmarks) throw new Error(MSG.move);
               const dim = sceneBrightness();
-              const alignIssue = qualityIssue(full, dim);
+              const alignIssue = qualityIssue(selected, dim);
               if (alignIssue) throw new Error(alignIssue);
-              const alignPose = headPose(full.landmarks.positions);
+              const alignPose = headPose(selected.landmarks.positions);
               if (!enroll && (Math.abs(alignPose.yaw) >= 0.7 || Math.abs(alignPose.pitch) >= 0.7)) {
                 throw new Error("Face the camera.");
               }
               if (enroll && name !== "blink" && !poseMatches(name, alignPose)) {
                 throw new Error("That angle does not match the instruction. Follow the prompt and hold.");
               }
-              latest = full;
-              drawWire(full, "#3ddc84");
-              descriptor = Array.from(full.descriptor);
+              const descriptorStarted = performance.now();
+              descriptor = await descriptorFromTrackedFace(faceapi, video, selected, options);
+              faceRuntime.metrics = faceRuntime.metrics || {};
+              faceRuntime.metrics.lastDescriptorMs = Math.round(performance.now() - descriptorStarted);
+              latest = selected;
+              drawWire(selected, "#3ddc84");
             }
           } catch (error) {
             taking = false;
@@ -798,14 +813,13 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
             });
           }
           if (!enroll) {
-            try { await submit(descriptor, samples, stop); }
+            try { await submit(descriptor, samples, () => stop(false)); }
             catch (error) {
-              locked = true;
               hideBusy();
               setTone("attention", "Try again");
               state.textContent = error?.message || MSG.unknown;
               if (progress) progress.textContent = "Try again";
-              stop();
+              stop(false);
               window.onFaceRejected?.(error);
             }
             taking = false;
@@ -883,7 +897,15 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
                   ...extra,
                 }
               : { descriptor, method: "face", ...extra };
+            const identifyStarted = performance.now();
             const payload = await postJson(${JSON.stringify(postUrl)}, body, enroll ? 12000 : ${API_TIMEOUT_MS});
+            if (!enroll) {
+              faceRuntime.metrics = faceRuntime.metrics || {};
+              faceRuntime.metrics.lastIdentifyMs = Math.round(performance.now() - identifyStarted);
+              window.__lastFaceTicket = payload?.faceTicket || null;
+              window.__lastFaceDescriptor = null;
+              try { console.log(JSON.stringify({ event: "face_station_timing", ...faceRuntime.metrics })); } catch (_) {}
+            }
             if (!enroll && !payload?.employee?.firstName) throw new Error(MSG.unknown);
             if (enroll) {
               finish();
@@ -995,6 +1017,25 @@ export function faceCapture({ heading, detail, mode, postUrl }) {
       const distance = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
       const width = distance(start, start + 3) || 1;
       return (distance(start + 1, start + 5) + distance(start + 2, start + 4)) / (2 * width);
+    }
+    async function descriptorFromTrackedFace(faceapi, video, found, options) {
+      const region = found?.alignedRect || found?.detection?.box;
+      if (region && typeof faceapi.extractFaces === "function" && typeof faceapi.computeFaceDescriptor === "function") {
+        const crops = await faceapi.extractFaces(video, [region]);
+        try {
+          const raw = await faceapi.computeFaceDescriptor(crops[0]);
+          const descriptor = Array.from(raw || []);
+          if (descriptor.length !== 128) throw new Error("The face scan was not usable.");
+          return descriptor;
+        } finally {
+          crops.forEach((crop) => {
+            try { crop.remove?.(); } catch (_) {}
+          });
+        }
+      }
+      const full = await faceapi.detectSingleFace(video, options).withFaceLandmarks().withFaceDescriptor();
+      if (!full?.descriptor || full.descriptor.length !== 128) throw new Error("Hold your head still.");
+      return Array.from(full.descriptor);
     }
     function headPose(points) {
       const mean = (items) => {

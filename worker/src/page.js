@@ -114,12 +114,24 @@ export function kioskPage(code) {
  const facePanel = document.querySelector("#face-panel");
  let idleTimer = null;
  let successTimer = null;
+ let cameraPrivacyTimer = null;
  let nfcAbort = null;
+ function newAttemptId() {
+ return (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + "-" + Math.random().toString(16).slice(2);
+ }
  function clearIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
  function clearSuccessTimer() { if (successTimer) { clearTimeout(successTimer); successTimer = null; } }
+ function clearCameraPrivacy() { if (cameraPrivacyTimer) { clearTimeout(cameraPrivacyTimer); cameraPrivacyTimer = null; } }
  function armIdle(ms) {
  clearIdle();
  idleTimer = setTimeout(() => readyForNext(), ms || 45000);
+ }
+ function armCameraPrivacy(ms) {
+ clearCameraPrivacy();
+ cameraPrivacyTimer = setTimeout(() => {
+  try { window.__releaseFace?.(); } catch (_) {}
+  try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ }, ms || 45000);
  }
  function resetRecognition() { flow.innerHTML = ""; flow.classList.add("hidden"); }
  function stopAllReaders() {
@@ -132,12 +144,14 @@ export function kioskPage(code) {
  if (result) result.hidden = true;
  const welcome = document.querySelector("#face-welcome");
  if (welcome) welcome.textContent = "";
+ window.__lastFaceDescriptor = null;
+ window.__lastFaceTicket = null;
  }
  function readyForNext() {
  clearIdle();
  clearSuccessTimer();
  stopAllReaders();
- try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ armCameraPrivacy(45000);
  resetRecognition();
  facePanel.classList.add("hidden");
  home.classList.remove("hidden");
@@ -158,11 +172,8 @@ export function kioskPage(code) {
  intentLabel.textContent = leaving ? "Choose how to clock out" : "Choose how to clock in";
  if (brandLine) brandLine.innerHTML = leaving ? 'CLOK <em>OUT</em>' : 'CLOK <em>IN</em>';
  document.querySelector("#home-error").textContent = "";
- // Warm models + camera while the employee picks Face / NFC / QR.
- try {
- window.__clokItFace?.ensureModels?.();
- window.__clokItFace?.warmCamera?.()?.catch?.(() => {});
- } catch (_) {}
+ // Preload models only. Camera starts after explicit Face selection.
+ try { window.__clokItFace?.ensureModels?.(); } catch (_) {}
  armIdle(45000);
  }
  function showFlow(html) {
@@ -210,7 +221,7 @@ export function kioskPage(code) {
  const identified = await api("/api/identify", proofBody(proof));
  const action = chosenAction(identified.suggestedAction);
  const gps = await readGps();
- try { render(await api("/api/clock", { ...proofBody(proof), action, gps })); }
+ try { render(await api("/api/clock", { ...proofBody(proof), action, gps, clientEventId: newAttemptId() })); }
  catch (error) {
  showFlow('<h1>' + String(error.message || "Could not record attendance.").replace(/[<>]/g, "") + '</h1><p><button class="primary" id="back" type="button">Next person</button></p>');
  document.querySelector("#back").onclick = readyForNext;
@@ -290,7 +301,7 @@ export function kioskPage(code) {
  successTimer = setTimeout(() => {
   if (embedDone) {
    stopAllReaders();
-   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   armCameraPrivacy(45000);
    return;
   }
   readyForNext();
@@ -299,6 +310,8 @@ export function kioskPage(code) {
 
  async function startNfc() {
  stopAllReaders();
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  showFlow('<h1>Tap NFC card</h1><p id="nfc-state">Hold the card on the reader.</p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
  document.querySelector("#back").onclick = readyForNext;
  armIdle(45000);
@@ -335,7 +348,7 @@ export function kioskPage(code) {
  const pin = new FormData(event.target).get("pin");
  try {
  const identified = await api("/api/identify", { method: "qr", stationId: state.station.id, token });
- render(await api("/api/clock", { method: "qr", stationId: state.station.id, token, pin, action: chosenAction(identified.suggestedAction) }));
+ render(await api("/api/clock", { method: "qr", stationId: state.station.id, token, pin, action: chosenAction(identified.suggestedAction), clientEventId: newAttemptId() }));
  } catch (error) { document.querySelector("#err").textContent = error.message; }
  };
  }
@@ -367,6 +380,8 @@ export function kioskPage(code) {
 
  async function startQr() {
  stopAllReaders();
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  showFlow('<p class="muted">QR pass</p><h1>Scan the employee pass</h1><p>Hold the personal QR in front of this camera. After the scan, enter that employee’s PIN.</p><video class="qr-cam" id="qr-cam" autoplay muted playsinline></video><p id="qr-state">Looking for a QR code…</p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
  document.querySelector("#back").onclick = readyForNext;
  armIdle(60000);
@@ -400,6 +415,7 @@ export function kioskPage(code) {
  stationId: state.station.id,
  token: raw,
  action: identified.suggestedAction === "ZONE_EXIT" ? "ZONE_EXIT" : "ZONE_ENTER",
+ clientEventId: newAttemptId(),
  }));
  } else {
  askQrPin(raw, identified.employee.firstName);
@@ -422,6 +438,7 @@ export function kioskPage(code) {
 
  function startFace() {
  clearIdle();
+ clearCameraPrivacy();
  stopAllReaders();
  resetRecognition();
  home.classList.add("hidden");
@@ -436,6 +453,8 @@ export function kioskPage(code) {
 
  function startPin() {
  stopAllReaders();
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  showFlow('<h1>PIN</h1><form id="pin-form"><label>Employee number<input name="employeeNumber" autocomplete="off" required></label><label>PIN<input name="pin" inputmode="numeric" autocomplete="one-time-code" required></label><p><button class="primary" type="submit">Verify</button> <button id="back" type="button">Back</button></p><p class="error" id="err"></p></form>');
  document.querySelector("#back").onclick = readyForNext;
  armIdle(45000);
@@ -456,7 +475,13 @@ export function kioskPage(code) {
  document.querySelector("#online").textContent = "Station online · " + payload.station.name;
  tick();
  setInterval(tick, 1000);
- try { window.__clokItFace?.ensureModels?.(); } catch (_) {}
+ try {
+ window.__clokItFace?.ensureModels?.().then(() => {
+  document.querySelector("#online").textContent = "Station online · " + payload.station.name + " · Face ready";
+ }).catch(() => {
+  document.querySelector("#online").textContent = "Station online · " + payload.station.name;
+ });
+ } catch (_) {}
  window.faceRequest = () => ({ stationId: state.station.id, action: state.intent || undefined });
  window.onFaceAttemptStart = () => {
  clearIdle();
@@ -466,6 +491,8 @@ export function kioskPage(code) {
  armIdle(60000);
  };
  window.onFaceRejected = (error) => {
+ window.__lastFaceDescriptor = null;
+ window.__lastFaceTicket = null;
  showFaceFailure(error?.message || "Face not recognised.");
  };
  window.onFaceIdentified = async (payload, descriptor) => {
@@ -479,6 +506,7 @@ export function kioskPage(code) {
  stationId: state.station.id,
  action,
  gps,
+ clientEventId: newAttemptId(),
  ...(payload.faceTicket
  ? { faceTicket: payload.faceTicket }
  : { descriptor }),
@@ -507,14 +535,22 @@ export function kioskPage(code) {
  successTimer = setTimeout(() => {
   if (embed) {
    stopAllReaders();
-   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   armCameraPrivacy(45000);
    return;
   }
   readyForNext();
  }, 2200);
  return greeting;
  };
- document.querySelector("#face-back").onclick = () => readyForNext();
+ document.querySelector("#face-back").onclick = () => {
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ readyForNext();
+ };
+ window.addEventListener("pagehide", () => {
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ });
  document.querySelector("#pick-in").onclick = () => showMethods("CLOCK_IN");
  document.querySelector("#pick-out").onclick = () => showMethods("CLOCK_OUT");
  document.querySelector("#intent-back").onclick = readyForNext;
