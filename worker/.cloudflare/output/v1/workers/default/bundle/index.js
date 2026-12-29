@@ -704,62 +704,447 @@ var init_crypto = __esm({
 // src/face-index.js
 var face_index_exports = {};
 __export(face_index_exports, {
+  FACE_POSES: () => FACE_POSES,
+  VECTOR_ID_MAX_BYTES: () => VECTOR_ID_MAX_BYTES,
+  backfillFaceIndex: () => backfillFaceIndex,
+  companyFaceIndexComplete: () => companyFaceIndexComplete,
   deleteFaceVectors: () => deleteFaceVectors,
+  isValidVectorId: () => isValidVectorId,
+  legacyVectorId: () => legacyVectorId,
+  listFaceIndexFailures: () => listFaceIndexFailures,
+  loadActiveFaceTemplates: () => loadActiveFaceTemplates,
+  loadEmployeeFaceTemplates: () => loadEmployeeFaceTemplates,
   queryFaceCandidates: () => queryFaceCandidates,
-  upsertFaceVectors: () => upsertFaceVectors
+  reconcileFaceIndex: () => reconcileFaceIndex,
+  syncEmployeeFaceIndex: () => syncEmployeeFaceIndex,
+  upsertFaceVectors: () => upsertFaceVectors,
+  vectorIdBytes: () => vectorIdBytes,
+  vectorIdForTemplate: () => vectorIdForTemplate
 });
-function vectorId(companyId, employeeId, pose) {
-  return `${companyId}:${employeeId}:${pose}`;
+function vectorIdBytes(id) {
+  return textEncoder.encode(String(id ?? "")).length;
 }
-async function upsertFaceVectors(index, { companyId, employeeId, samples }) {
-  if (!index) return { ok: false, reason: "index_missing" };
-  const vectors = samples.map((sample) => ({
-    id: vectorId(companyId, employeeId, sample.pose),
-    values: sample.descriptor,
-    metadata: {
-      companyId: String(companyId),
-      employeeId: String(employeeId),
-      pose: String(sample.pose)
+function isValidVectorId(id) {
+  const value = String(id ?? "");
+  return Boolean(value) && vectorIdBytes(value) <= VECTOR_ID_MAX_BYTES;
+}
+function vectorIdForTemplate(templateId) {
+  const id = String(templateId ?? "");
+  if (!isValidVectorId(id)) {
+    throw new Error(`Vectorize ID exceeds ${VECTOR_ID_MAX_BYTES} bytes.`);
+  }
+  return id;
+}
+function legacyVectorId(companyId, employeeId, pose) {
+  return `${companyId}:${employeeId}:${pose ?? ""}`;
+}
+function parseDescriptor(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
     }
-  }));
-  await index.upsert(vectors);
-  return { ok: true, count: vectors.length };
+  }
+  return null;
 }
-async function deleteFaceVectors(index, { companyId, employeeId, poses = ["center", "left", "right", "up", "down"] }) {
-  if (!index) return { ok: false, reason: "index_missing" };
-  const ids = poses.map((pose) => vectorId(companyId, employeeId, pose));
-  await index.deleteByIds(ids);
-  return { ok: true, count: ids.length };
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
-async function queryFaceCandidates(index, { companyId, descriptor, topK = 24 }) {
+async function withRetry(operation, attempts = 3) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await operation(attempt);
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await sleep(40 * 2 ** (attempt - 1));
+    }
+  }
+  throw lastError;
+}
+function logIndexEvent(event, detail = {}) {
+  try {
+    console.log(JSON.stringify({ event, ...detail }));
+  } catch (_) {
+  }
+}
+async function recordSyncRow(db, row) {
+  if (!db) return;
+  await db.prepare(
+    `INSERT INTO face_vector_sync (
+      template_id, company_id, employee_id, pose, vector_id, status, attempts, last_error, mutation_id, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(template_id) DO UPDATE SET
+      company_id = excluded.company_id,
+      employee_id = excluded.employee_id,
+      pose = excluded.pose,
+      vector_id = excluded.vector_id,
+      status = excluded.status,
+      attempts = excluded.attempts,
+      last_error = excluded.last_error,
+      mutation_id = excluded.mutation_id,
+      updated_at = excluded.updated_at`
+  ).bind(
+    row.templateId,
+    row.companyId,
+    row.employeeId,
+    row.pose ?? null,
+    row.vectorId,
+    row.status,
+    row.attempts ?? 0,
+    row.lastError ?? null,
+    row.mutationId ?? null,
+    row.updatedAt ?? (/* @__PURE__ */ new Date()).toISOString()
+  ).run();
+}
+async function recordIndexRun(db, run) {
+  if (!db) return;
+  await db.prepare(
+    `INSERT INTO face_index_runs (id, kind, started_at, finished_at, status, expected, indexed, failed, detail)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    run.id,
+    run.kind,
+    run.startedAt,
+    run.finishedAt ?? null,
+    run.status,
+    run.expected ?? null,
+    run.indexed ?? null,
+    run.failed ?? null,
+    run.detail ?? null
+  ).run();
+}
+async function loadActiveFaceTemplates(db, { companyId = null, employeeId = null, employeeIds = null, templateIds = null } = {}) {
+  if (!db) return [];
+  let sql = "SELECT id, company_id, employee_id, descriptor, pose, status FROM face_templates WHERE status = 'active'";
+  const binds = [];
+  if (companyId) {
+    sql += " AND company_id = ?";
+    binds.push(companyId);
+  }
+  if (employeeId) {
+    sql += " AND employee_id = ?";
+    binds.push(employeeId);
+  }
+  if (Array.isArray(employeeIds) && employeeIds.length) {
+    sql += ` AND employee_id IN (${employeeIds.map(() => "?").join(",")})`;
+    binds.push(...employeeIds);
+  }
+  if (Array.isArray(templateIds) && templateIds.length) {
+    sql += ` AND id IN (${templateIds.map(() => "?").join(",")})`;
+    binds.push(...templateIds);
+  }
+  const rows = await db.prepare(sql).bind(...binds).all();
+  return (rows.results ?? []).map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    employeeId: row.employee_id,
+    pose: row.pose ?? null,
+    descriptor: parseDescriptor(row.descriptor),
+    status: row.status
+  })).filter((row) => Array.isArray(row.descriptor) && row.descriptor.length === 128);
+}
+async function loadEmployeeFaceTemplates(db, companyId, employeeId, statuses = ["active", "replaced", "deleted"]) {
+  if (!db) return [];
+  const placeholders = statuses.map(() => "?").join(",");
+  const rows = await db.prepare(
+    `SELECT id, company_id, employee_id, descriptor, pose, status
+     FROM face_templates
+     WHERE company_id = ? AND employee_id = ? AND status IN (${placeholders})`
+  ).bind(companyId, employeeId, ...statuses).all();
+  return rows.results ?? [];
+}
+function vectorsFromTemplates(templates) {
+  return templates.map((template) => {
+    const descriptor = parseDescriptor(template.descriptor);
+    if (!Array.isArray(descriptor) || descriptor.length !== 128) {
+      throw new Error("Face template descriptor is unusable.");
+    }
+    return {
+      id: vectorIdForTemplate(template.id),
+      values: descriptor,
+      metadata: {
+        companyId: String(template.companyId),
+        employeeId: String(template.employeeId),
+        pose: String(template.pose ?? ""),
+        templateId: String(template.id)
+      }
+    };
+  });
+}
+async function upsertFaceVectors(index, templates, db = null) {
+  if (!index) {
+    const error = "index_missing";
+    for (const template of templates ?? []) {
+      await recordSyncRow(db, {
+        templateId: template.id,
+        companyId: template.companyId,
+        employeeId: template.employeeId,
+        pose: template.pose,
+        vectorId: template.id,
+        status: "failed",
+        attempts: 1,
+        lastError: error
+      });
+    }
+    logIndexEvent("face_index_upsert_failed", { reason: error, count: templates?.length ?? 0 });
+    return { ok: false, reason: error, count: 0 };
+  }
+  const rows = Array.isArray(templates) ? templates : [];
+  if (!rows.length) return { ok: true, count: 0 };
+  try {
+    const vectors = vectorsFromTemplates(rows);
+    const result = await withRetry(() => index.upsert(vectors));
+    const mutationId = result?.mutationId || result?.ids?.[0] || null;
+    for (const template of rows) {
+      await recordSyncRow(db, {
+        templateId: template.id,
+        companyId: template.companyId,
+        employeeId: template.employeeId,
+        pose: template.pose,
+        vectorId: vectorIdForTemplate(template.id),
+        status: "indexed",
+        attempts: 1,
+        mutationId
+      });
+    }
+    logIndexEvent("face_index_upserted", { count: vectors.length, mutationId });
+    return { ok: true, count: vectors.length, mutationId };
+  } catch (error) {
+    const message = String(error?.message || error);
+    for (const template of rows) {
+      await recordSyncRow(db, {
+        templateId: template.id,
+        companyId: template.companyId,
+        employeeId: template.employeeId,
+        pose: template.pose,
+        vectorId: isValidVectorId(template.id) ? template.id : "",
+        status: "failed",
+        attempts: 3,
+        lastError: message
+      });
+    }
+    logIndexEvent("face_index_upsert_failed", { error: message, count: rows.length });
+    return { ok: false, reason: message, count: 0 };
+  }
+}
+async function deleteFaceVectors(index, ids, db = null) {
+  const vectorIds = [...new Set((ids ?? []).map((id) => String(id)).filter(isValidVectorId))];
+  if (!vectorIds.length) return { ok: true, count: 0 };
+  if (!index) {
+    logIndexEvent("face_index_delete_failed", { reason: "index_missing", count: vectorIds.length });
+    return { ok: false, reason: "index_missing", count: 0 };
+  }
+  try {
+    const result = await withRetry(() => index.deleteByIds(vectorIds));
+    if (db) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      for (const id of vectorIds) {
+        await db.prepare(
+          "UPDATE face_vector_sync SET status = 'deleted', last_error = NULL, updated_at = ? WHERE template_id = ? OR vector_id = ?"
+        ).bind(now, id, id).run();
+      }
+    }
+    logIndexEvent("face_index_deleted", { count: vectorIds.length, mutationId: result?.mutationId || null });
+    return { ok: true, count: vectorIds.length };
+  } catch (error) {
+    const message = String(error?.message || error);
+    logIndexEvent("face_index_delete_failed", { error: message, count: vectorIds.length });
+    return { ok: false, reason: message, count: 0 };
+  }
+}
+async function queryFaceCandidates(index, { companyId, descriptor, topK = 50 }) {
   if (!index) return null;
+  if (!companyId) throw new Error("Face candidate search requires a company.");
   const result = await index.query(descriptor, {
     topK,
-    returnValues: true,
+    returnValues: false,
     returnMetadata: "all",
     filter: { companyId }
   });
   const matches = result?.matches ?? [];
-  const templates = [];
+  const employeeIds = [];
+  const templateIds = [];
+  const seenEmployees = /* @__PURE__ */ new Set();
+  const seenTemplates = /* @__PURE__ */ new Set();
   for (const match of matches) {
-    const employeeId = match.metadata?.employeeId || String(match.id || "").split(":")[1];
-    const values = match.values;
-    if (!employeeId || !Array.isArray(values) || values.length !== 128) continue;
-    templates.push({
-      employeeId,
-      descriptor: values,
-      score: match.score,
-      pose: match.metadata?.pose || null
-    });
+    const metadataCompany = match.metadata?.companyId ? String(match.metadata.companyId) : "";
+    if (metadataCompany && metadataCompany !== String(companyId)) continue;
+    const templateId = match.metadata?.templateId || match.id || null;
+    const employeeId = match.metadata?.employeeId || null;
+    if (templateId && isValidVectorId(templateId) && !seenTemplates.has(templateId)) {
+      seenTemplates.add(templateId);
+      templateIds.push(String(templateId));
+    }
+    if (employeeId && !seenEmployees.has(employeeId)) {
+      seenEmployees.add(employeeId);
+      employeeIds.push(String(employeeId));
+    }
   }
-  return templates;
+  return { employeeIds, templateIds, count: matches.length };
 }
+async function companyFaceIndexComplete(db, companyId) {
+  if (!db || !companyId) return false;
+  try {
+    const active = await db.prepare(
+      "SELECT COUNT(*) AS n FROM face_templates WHERE company_id = ? AND status = 'active'"
+    ).bind(companyId).first();
+    const indexed = await db.prepare(
+      `SELECT COUNT(*) AS n
+       FROM face_templates
+       JOIN face_vector_sync ON face_vector_sync.template_id = face_templates.id
+       WHERE face_templates.company_id = ? AND face_templates.status = 'active'
+         AND face_vector_sync.status = 'indexed' AND face_vector_sync.vector_id = face_templates.id`
+    ).bind(companyId).first();
+    const expected = Number(active?.n || 0);
+    return expected > 0 && Number(indexed?.n || 0) === expected;
+  } catch (error) {
+    logIndexEvent("face_index_coverage_failed", { companyId, error: String(error?.message || error) });
+    return false;
+  }
+}
+async function syncEmployeeFaceIndex(db, index, { companyId, employeeId }) {
+  const rows = await loadEmployeeFaceTemplates(db, companyId, employeeId);
+  const active = rows.filter((row) => row.status === "active").map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    employeeId: row.employee_id,
+    pose: row.pose,
+    descriptor: row.descriptor
+  }));
+  const staleIds = rows.filter((row) => row.status !== "active").map((row) => row.id);
+  const deleted = await deleteFaceVectors(index, staleIds, db);
+  const upserted = await upsertFaceVectors(index, active, db);
+  return {
+    ok: Boolean(deleted.ok && upserted.ok),
+    indexed: upserted.count,
+    deleted: deleted.count,
+    reason: upserted.reason || deleted.reason || null
+  };
+}
+async function backfillFaceIndex(db, index, { companyId = null } = {}) {
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const runId = crypto.randomUUID();
+  const templates = await loadActiveFaceTemplates(db, { companyId });
+  const invalid = templates.filter((template) => !isValidVectorId(template.id));
+  let indexed = 0;
+  let failed = invalid.length;
+  const batchSize = 40;
+  for (let offset = 0; offset < templates.length; offset += batchSize) {
+    const batch = templates.slice(offset, offset + batchSize).filter((template) => isValidVectorId(template.id));
+    const result = await upsertFaceVectors(index, batch, db);
+    if (result.ok) indexed += result.count;
+    else failed += batch.length;
+  }
+  const status = failed ? indexed ? "partial" : "failed" : "ok";
+  const detail = JSON.stringify({
+    companyId,
+    invalidIds: invalid.map((template) => template.id),
+    accounted: templates.length
+  });
+  await recordIndexRun(db, {
+    id: runId,
+    kind: "backfill",
+    startedAt,
+    finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    status,
+    expected: templates.length,
+    indexed,
+    failed,
+    detail
+  });
+  logIndexEvent("face_index_backfill", { status, expected: templates.length, indexed, failed, companyId });
+  return { ok: status === "ok", status, expected: templates.length, indexed, failed, invalidIds: invalid.map((template) => template.id) };
+}
+async function reconcileFaceIndex(db, index) {
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const runId = crypto.randomUUID();
+  const active = await loadActiveFaceTemplates(db);
+  let staleIds = [];
+  try {
+    const stale = await db.prepare(
+      `SELECT face_templates.id
+       FROM face_templates
+       LEFT JOIN face_vector_sync ON face_vector_sync.template_id = face_templates.id
+       WHERE face_templates.status != 'active'
+         AND (face_vector_sync.status IS NULL OR face_vector_sync.status != 'deleted')`
+    ).all();
+    staleIds = (stale.results ?? []).map((row) => row.id);
+  } catch (_) {
+  }
+  if (staleIds.length) await deleteFaceVectors(index, staleIds, db);
+  const pending = [];
+  for (const template of active) {
+    let row = null;
+    try {
+      row = await db.prepare("SELECT status, vector_id FROM face_vector_sync WHERE template_id = ?").bind(template.id).first();
+    } catch (_) {
+    }
+    if (!row || row.status !== "indexed" || row.vector_id !== template.id) pending.push(template);
+  }
+  let indexed = active.length - pending.length;
+  let failed = 0;
+  if (pending.length) {
+    const result = await backfillFaceIndex(db, index);
+    indexed = result.indexed;
+    failed = result.failed;
+  }
+  const status = failed ? indexed ? "partial" : "failed" : "ok";
+  await recordIndexRun(db, {
+    id: runId,
+    kind: "reconcile",
+    startedAt,
+    finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    status,
+    expected: active.length,
+    indexed,
+    failed,
+    detail: JSON.stringify({ pending: pending.length, stale: staleIds.length })
+  });
+  logIndexEvent("face_index_reconcile", { status, expected: active.length, indexed, failed, pending: pending.length });
+  return { ok: status === "ok", status, expected: active.length, indexed, failed, pending: pending.length };
+}
+async function listFaceIndexFailures(db, limit = 50) {
+  if (!db) return [];
+  try {
+    const rows = await db.prepare(
+      `SELECT template_id, company_id, employee_id, pose, vector_id, status, attempts, last_error, updated_at
+       FROM face_vector_sync WHERE status = 'failed' ORDER BY updated_at DESC LIMIT ?`
+    ).bind(limit).all();
+    return rows.results ?? [];
+  } catch (_) {
+    return [];
+  }
+}
+var VECTOR_ID_MAX_BYTES, FACE_POSES, textEncoder;
 var init_face_index = __esm({
   "src/face-index.js"() {
-    __name(vectorId, "vectorId");
+    VECTOR_ID_MAX_BYTES = 64;
+    FACE_POSES = ["center", "left", "right", "up", "down"];
+    textEncoder = new TextEncoder();
+    __name(vectorIdBytes, "vectorIdBytes");
+    __name(isValidVectorId, "isValidVectorId");
+    __name(vectorIdForTemplate, "vectorIdForTemplate");
+    __name(legacyVectorId, "legacyVectorId");
+    __name(parseDescriptor, "parseDescriptor");
+    __name(sleep, "sleep");
+    __name(withRetry, "withRetry");
+    __name(logIndexEvent, "logIndexEvent");
+    __name(recordSyncRow, "recordSyncRow");
+    __name(recordIndexRun, "recordIndexRun");
+    __name(loadActiveFaceTemplates, "loadActiveFaceTemplates");
+    __name(loadEmployeeFaceTemplates, "loadEmployeeFaceTemplates");
+    __name(vectorsFromTemplates, "vectorsFromTemplates");
     __name(upsertFaceVectors, "upsertFaceVectors");
     __name(deleteFaceVectors, "deleteFaceVectors");
     __name(queryFaceCandidates, "queryFaceCandidates");
+    __name(companyFaceIndexComplete, "companyFaceIndexComplete");
+    __name(syncEmployeeFaceIndex, "syncEmployeeFaceIndex");
+    __name(backfillFaceIndex, "backfillFaceIndex");
+    __name(reconcileFaceIndex, "reconcileFaceIndex");
+    __name(listFaceIndexFailures, "listFaceIndexFailures");
   }
 });
 
@@ -2222,11 +2607,43 @@ async function resolveEmployee(db, { method, stationId, employeeId, employeeNumb
     const started = Date.now();
     let source = "d1_center";
     let templates = null;
+    const companyTemplates = /* @__PURE__ */ __name(async () => {
+      const rows = await loadActiveFaceTemplates(db, { companyId: station.company_id });
+      return rows.map((row) => ({ employeeId: row.employeeId, descriptor: row.descriptor }));
+    }, "companyTemplates");
     try {
-      const indexed = await queryFaceCandidates(faceIndex, { companyId: station.company_id, descriptor });
-      if (indexed?.length) {
-        templates = indexed;
-        source = "vectorize";
+      const complete = faceIndex ? await companyFaceIndexComplete(db, station.company_id) : false;
+      if (complete) {
+        const indexed = await queryFaceCandidates(faceIndex, { companyId: station.company_id, descriptor });
+        let employeeIds = [...indexed?.employeeIds ?? []];
+        if (!employeeIds.length && indexed?.templateIds?.length) {
+          const fromTemplates = await loadActiveFaceTemplates(db, { companyId: station.company_id, templateIds: indexed.templateIds });
+          employeeIds = [...new Set(fromTemplates.map((row) => row.employeeId))];
+        }
+        if (employeeIds.length) {
+          const shortlist = await loadActiveFaceTemplates(db, { companyId: station.company_id, employeeIds });
+          const candidateTemplates = shortlist.map((row) => ({ employeeId: row.employeeId, descriptor: row.descriptor }));
+          if (candidateTemplates.length) {
+            const shortlistVerdict = classifyFace(descriptor, candidateTemplates);
+            const companyEmployeeIds = [...new Set((await loadActiveFaceTemplates(db, { companyId: station.company_id })).map((row) => row.employeeId))];
+            const covered = companyEmployeeIds.every((employeeId2) => employeeIds.includes(employeeId2));
+            if (shortlistVerdict.status === "match" && covered) {
+              templates = candidateTemplates;
+              source = "vectorize";
+            } else if (shortlistVerdict.status === "match") {
+              const confirmed = classifyFace(descriptor, await companyTemplates());
+              if (confirmed.status === "match" && confirmed.employeeId === shortlistVerdict.employeeId) {
+                templates = candidateTemplates;
+                source = "vectorize";
+              } else {
+                templates = await companyTemplates();
+                source = "d1_confirm";
+              }
+            }
+          }
+        }
+      } else if (faceIndex) {
+        console.log(JSON.stringify({ event: "face_index_incomplete", companyId: station.company_id }));
       }
     } catch (error) {
       console.log(JSON.stringify({ event: "face_index_query_failed", error: String(error?.message || error) }));
@@ -2237,10 +2654,7 @@ async function resolveEmployee(db, { method, stationId, employeeId, employeeNumb
       ).bind(station.company_id).all();
       templates = (centered.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
       if (!templates.length) {
-        const rows = await db.prepare(
-          "SELECT employee_id, descriptor FROM face_templates WHERE company_id = ? AND status = 'active'"
-        ).bind(station.company_id).all();
-        templates = (rows.results ?? []).map((row) => ({ employeeId: row.employee_id, descriptor: JSON.parse(row.descriptor) }));
+        templates = await companyTemplates();
         source = "d1_full";
       }
     }
@@ -2945,13 +3359,16 @@ async function saveFaceTemplate(db, companyId, employeeId, samples) {
     ).bind(crypto.randomUUID(), companyId, employeeId, NOTICE_VERSION, now),
     db.prepare("UPDATE face_templates SET status = 'replaced' WHERE company_id = ? AND employee_id = ? AND status = 'active'").bind(companyId, employeeId)
   ];
+  const stored = [];
   for (const sample of captured) {
+    const id = crypto.randomUUID();
+    stored.push({ id, pose: sample.pose, descriptor: sample.descriptor, companyId, employeeId });
     statements.push(db.prepare(
       "INSERT INTO face_templates (id, company_id, employee_id, descriptor, status, created_at, pose) VALUES (?, ?, ?, ?, 'active', ?, ?)"
-    ).bind(crypto.randomUUID(), companyId, employeeId, JSON.stringify(sample.descriptor), now, sample.pose));
+    ).bind(id, companyId, employeeId, JSON.stringify(sample.descriptor), now, sample.pose));
   }
   await db.batch(statements);
-  return captured;
+  return stored;
 }
 async function deleteFace(db, companyId, employeeId) {
   const employee = await employeeInCompany(db, companyId, employeeId);
@@ -5591,59 +6008,207 @@ init_db();
 // src/manage.js
 init_auth();
 
+// src/face-assets.js
+var FACE_API_VERSION = "1.7.15";
+var FACE_ASSET_ROOT = `/assets/face/${FACE_API_VERSION}`;
+var FACE_API_URL = `${FACE_ASSET_ROOT}/face-api.esm.js`;
+var FACE_MODEL_URL = `${FACE_ASSET_ROOT}/model`;
+var UPSTREAM_ROOT = `https://cdn.jsdelivr.net/npm/@vladmandic/face-api@${FACE_API_VERSION}`;
+var FACE_ASSET_FILES = {
+  "face-api.esm.js": {
+    upstream: `${UPSTREAM_ROOT}/dist/face-api.esm.js`,
+    type: "text/javascript; charset=utf-8"
+  },
+  "model/tiny_face_detector_model-weights_manifest.json": {
+    upstream: `${UPSTREAM_ROOT}/model/tiny_face_detector_model-weights_manifest.json`,
+    type: "application/json; charset=utf-8"
+  },
+  "model/tiny_face_detector_model.bin": {
+    upstream: `${UPSTREAM_ROOT}/model/tiny_face_detector_model.bin`,
+    type: "application/octet-stream"
+  },
+  "model/face_landmark_68_model-weights_manifest.json": {
+    upstream: `${UPSTREAM_ROOT}/model/face_landmark_68_model-weights_manifest.json`,
+    type: "application/json; charset=utf-8"
+  },
+  "model/face_landmark_68_model.bin": {
+    upstream: `${UPSTREAM_ROOT}/model/face_landmark_68_model.bin`,
+    type: "application/octet-stream"
+  },
+  "model/face_recognition_model-weights_manifest.json": {
+    upstream: `${UPSTREAM_ROOT}/model/face_recognition_model-weights_manifest.json`,
+    type: "application/json; charset=utf-8"
+  },
+  "model/face_recognition_model.bin": {
+    upstream: `${UPSTREAM_ROOT}/model/face_recognition_model.bin`,
+    type: "application/octet-stream"
+  }
+};
+function faceAssetFile(pathname) {
+  if (!pathname.startsWith(`${FACE_ASSET_ROOT}/`)) return null;
+  const file = pathname.slice(FACE_ASSET_ROOT.length + 1);
+  return FACE_ASSET_FILES[file] ? { file, ...FACE_ASSET_FILES[file] } : null;
+}
+__name(faceAssetFile, "faceAssetFile");
+function assetHeaders(type) {
+  return {
+    "content-type": type,
+    "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff"
+  };
+}
+__name(assetHeaders, "assetHeaders");
+async function serveFaceAsset(request, env, pathname, ctx = null) {
+  const asset = faceAssetFile(pathname);
+  if (!asset) return null;
+  const key = `face/${FACE_API_VERSION}/${asset.file}`;
+  const cached = env.FILES ? await env.FILES.get(key) : null;
+  if (cached) {
+    return new Response(request.method === "HEAD" ? null : cached.body, {
+      headers: assetHeaders(cached.httpMetadata?.contentType || asset.type)
+    });
+  }
+  const upstream = await fetch(asset.upstream);
+  if (!upstream.ok) {
+    return new Response("Face model asset unavailable.", { status: 502 });
+  }
+  const bytes = await upstream.arrayBuffer();
+  if (env.FILES) {
+    const stored = env.FILES.put(key, bytes, { httpMetadata: { contentType: asset.type } });
+    if (ctx?.waitUntil) ctx.waitUntil(stored);
+    else await stored;
+  }
+  return new Response(request.method === "HEAD" ? null : bytes, {
+    headers: assetHeaders(asset.type)
+  });
+}
+__name(serveFaceAsset, "serveFaceAsset");
+
 // src/face-runtime.js
-var FACE_API_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js";
-var FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
+var REQUIRED_ASSETS = Object.keys(FACE_ASSET_FILES).map((file) => `${FACE_ASSET_ROOT}/${file}`);
 function faceRuntimeBootstrap() {
   return `(function () {
   if (window.__clokItFace) return;
   var API = ${JSON.stringify(FACE_API_URL)};
   var MODEL = ${JSON.stringify(FACE_MODEL_URL)};
+  var ASSETS = ${JSON.stringify(REQUIRED_ASSETS)};
   var VIDEO = { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } };
+  var BACKEND_KEY = "clokit.tf.backend.v1";
   window.__clokItFace = {
     _models: null,
     _camera: null,
     stream: null,
+    metrics: { version: ${JSON.stringify(FACE_API_VERSION)}, backend: null, modelsReadyMs: null, backendMs: null },
+    verifyAssets: function () {
+      return Promise.all(ASSETS.map(function (url) {
+        return fetch(url, { method: "HEAD", cache: "force-cache" }).then(function (response) {
+          if (!response.ok) throw new Error("Face model failed to load: " + url);
+          return true;
+        });
+      }));
+    },
+    profileBackend: function (tf) {
+      var self = this;
+      if (!tf || typeof tf.setBackend !== "function") return Promise.resolve("cpu");
+      var cached = null;
+      try { cached = sessionStorage.getItem(BACKEND_KEY); } catch (_) {}
+      var candidates = cached ? [cached, "webgl", "wasm", "cpu"] : ["webgl", "wasm", "cpu"];
+      var seen = {};
+      candidates = candidates.filter(function (name) {
+        if (seen[name]) return false;
+        seen[name] = true;
+        return true;
+      });
+      var best = null;
+      function bench(name) {
+        var started = performance.now();
+        return Promise.resolve(tf.setBackend(name)).then(function (ok) {
+          if (ok === false) throw new Error(name + " unavailable");
+          return tf.ready();
+        }).then(function () {
+          tf.tidy(function () { tf.matMul(tf.ones([48, 48]), tf.ones([48, 48])); });
+          var ms = performance.now() - started;
+          if (!best || ms < best.ms) best = { name: name, ms: ms };
+        }).catch(function () {});
+      }
+      return candidates.reduce(function (chain, name) {
+        return chain.then(function () { return bench(name); });
+      }, Promise.resolve()).then(function () {
+        var chosen = (best && best.name) || "cpu";
+        return Promise.resolve(tf.setBackend(chosen)).then(function () { return tf.ready(); }).then(function () {
+          tf.__clokItReady = true;
+          self.metrics.backend = chosen;
+          self.metrics.backendMs = best ? Math.round(best.ms) : null;
+          try { sessionStorage.setItem(BACKEND_KEY, chosen); } catch (_) {}
+          return chosen;
+        });
+      });
+    },
     ensureTensorFlow: function (faceapi) {
       var tf = faceapi && faceapi.tf;
       if (!tf || typeof tf.ready !== "function") return Promise.resolve();
       if (tf.__clokItReady) return Promise.resolve();
-      var backends = ["webgl", "wasm", "cpu"];
-      var self = this;
-      function tryBackend(index) {
-        if (index >= backends.length) return tf.ready().then(function () { tf.__clokItReady = true; });
-        var name = backends[index];
-        var attempt = typeof tf.setBackend === "function"
-          ? Promise.resolve(tf.setBackend(name)).then(function () { return tf.ready(); })
-          : tf.ready();
-        return attempt.then(function () { tf.__clokItReady = true; }).catch(function () { return tryBackend(index + 1); });
-      }
-      return tryBackend(0).catch(function (error) {
-        self._tfError = error;
+      return this.profileBackend(tf).catch(function (error) {
+        this._tfError = error;
         throw error;
-      });
+      }.bind(this));
+    },
+    modelsLoaded: function (faceapi) {
+      return Boolean(
+        faceapi &&
+        faceapi.nets &&
+        faceapi.nets.tinyFaceDetector && faceapi.nets.tinyFaceDetector.params &&
+        faceapi.nets.faceLandmark68Net && faceapi.nets.faceLandmark68Net.params &&
+        faceapi.nets.faceRecognitionNet && faceapi.nets.faceRecognitionNet.params
+      );
+    },
+    warmInference: function (faceapi) {
+      try {
+        var canvas = document.createElement("canvas");
+        canvas.width = 160;
+        canvas.height = 120;
+        var options = new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.45 });
+        return faceapi.detectAllFaces(canvas, options).withFaceLandmarks().then(function () { return faceapi; }).catch(function () { return faceapi; });
+      } catch (_) {
+        return Promise.resolve(faceapi);
+      }
     },
     ensureModels: function () {
       if (this._models) return this._models;
       var self = this;
-      this._models = import(API).then(function (faceapi) {
+      var started = performance.now();
+      this._models = this.verifyAssets().then(function () {
+        return import(API);
+      }).then(function (faceapi) {
         window.__tryFaceApi = faceapi;
         return self.ensureTensorFlow(faceapi).then(function () {
-          if (faceapi.nets.faceRecognitionNet.params) return faceapi;
+          if (self.modelsLoaded(faceapi)) return faceapi;
           return Promise.all([
             faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
             faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),
             faceapi.nets.faceRecognitionNet.loadFromUri(MODEL),
-          ]).then(function () { return faceapi; });
+          ]).then(function () {
+            if (!self.modelsLoaded(faceapi)) throw new Error("Face models did not finish loading.");
+            return faceapi;
+          });
         });
+      }).then(function (faceapi) {
+        return self.warmInference(faceapi);
+      }).then(function (faceapi) {
+        self.metrics.modelsReadyMs = Math.round(performance.now() - started);
+        try { console.log(JSON.stringify({ event: "face_runtime_ready", ...self.metrics })); } catch (_) {}
+        return faceapi;
       }).catch(function (error) {
         self._models = null;
         throw error;
       });
       return this._models;
     },
+    cameraActive: function () {
+      return Boolean(this.stream && this.stream.active);
+    },
     warmCamera: function () {
-      if (this.stream && this.stream.active) return Promise.resolve(this.stream);
+      if (this.cameraActive()) return Promise.resolve(this.stream);
       if (this._camera) return this._camera;
       var self = this;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -5659,18 +6224,12 @@ function faceRuntimeBootstrap() {
       });
       return this._camera;
     },
-    takeCamera: async function () {
-      if (this.stream && this.stream.active) {
-        var warmed = this.stream;
-        this.stream = null;
-        return warmed;
-      }
-      if (this._camera) {
-        var pending = await this._camera;
-        this.stream = null;
-        return pending;
-      }
-      return navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: false });
+    takeCamera: function () {
+      return this.warmCamera();
+    },
+    holdCamera: function (stream) {
+      if (stream) this.stream = stream;
+      return this.stream;
     },
     releaseCamera: function () {
       try {
@@ -6078,7 +6637,19 @@ function faceCapture({ heading, detail, mode, postUrl }) {
         const motionTrace = [];
         const brightTrace = [];
         const samples = [];
-        const stop = () => {
+        const clearIdentityState = () => {
+          latest = null;
+          held = 0;
+          missed = 0;
+          taking = false;
+          samples.length = 0;
+          pendingSamples = [];
+          motionTrace.length = 0;
+          brightTrace.length = 0;
+          window.__lastFaceDescriptor = null;
+          window.__lastFaceTicket = null;
+        };
+        const stop = (releaseCamera = enroll) => {
           running = false;
           locked = true;
           box.classList.remove("live");
@@ -6087,14 +6658,21 @@ function faceCapture({ heading, detail, mode, postUrl }) {
           if (saveButton) saveButton.hidden = true;
           if (retakeButton) retakeButton.hidden = true;
           hideBusy();
-          try { stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+          clearIdentityState();
           video.srcObject = null;
-          faceRuntime.releaseCamera();
+          if (releaseCamera) {
+            try { stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+            faceRuntime.releaseCamera();
+          } else {
+            faceRuntime.holdCamera(stream);
+          }
           const startButton = document.querySelector("#face-start");
           if (startButton) startButton.hidden = false;
           window.__stopFace = null;
+          window.__releaseFace = null;
         };
-        window.__stopFace = stop;
+        window.__stopFace = () => stop(false);
+        window.__releaseFace = () => stop(true);
         captureButton.hidden = !enroll;
         captureButton.onclick = () => { if (latest) take(latest, true); };
         if (saveButton) {
@@ -6290,19 +6868,18 @@ function faceCapture({ heading, detail, mode, postUrl }) {
               drawWire(latest, "#3ddc84");
             } else {
               let faces;
+              const detectStarted = performance.now();
               try {
-                faces = enroll
-                  ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
-                  : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+                faces = await faceapi.detectAllFaces(video, options).withFaceLandmarks();
               } catch (detectError) {
                 const hint = String(detectError?.message || "");
                 if (/wasm|backend|tf\\.ready/i.test(hint) && faceapi.tf) {
                   await faceRuntime.ensureTensorFlow(faceapi);
-                  faces = enroll
-                    ? await faceapi.detectAllFaces(video, options).withFaceLandmarks()
-                    : await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+                  faces = await faceapi.detectAllFaces(video, options).withFaceLandmarks();
                 } else throw detectError;
               }
+              faceRuntime.metrics = faceRuntime.metrics || {};
+              faceRuntime.metrics.lastDetectMs = Math.round(performance.now() - detectStarted);
               const found = faces.length === 1 ? faces[0] : null;
               const dim = found ? sceneBrightness() : 0;
               if (faces.length > 1) {
@@ -6405,30 +6982,27 @@ function faceCapture({ heading, detail, mode, postUrl }) {
           let descriptor = null;
           try {
             if (!(enroll && name === "blink")) {
-              // Fresh local detect + align check immediately before auth submit.
               setTone("aligned", "Aligning");
               showBusy("Aligning");
               state.textContent = "Hold still\u2026";
-              const full = await faceapi
-                .detectSingleFace(video, options)
-                .withFaceLandmarks()
-                .withFaceDescriptor();
-              if (!full?.descriptor || full.descriptor.length !== 128 || !full.landmarks) {
-                throw new Error(MSG.move);
-              }
+              const selected = latest && latest.landmarks ? latest : found;
+              if (!selected?.landmarks) throw new Error(MSG.move);
               const dim = sceneBrightness();
-              const alignIssue = qualityIssue(full, dim);
+              const alignIssue = qualityIssue(selected, dim);
               if (alignIssue) throw new Error(alignIssue);
-              const alignPose = headPose(full.landmarks.positions);
+              const alignPose = headPose(selected.landmarks.positions);
               if (!enroll && (Math.abs(alignPose.yaw) >= 0.7 || Math.abs(alignPose.pitch) >= 0.7)) {
                 throw new Error("Face the camera.");
               }
               if (enroll && name !== "blink" && !poseMatches(name, alignPose)) {
                 throw new Error("That angle does not match the instruction. Follow the prompt and hold.");
               }
-              latest = full;
-              drawWire(full, "#3ddc84");
-              descriptor = Array.from(full.descriptor);
+              const descriptorStarted = performance.now();
+              descriptor = await descriptorFromTrackedFace(faceapi, video, selected, options);
+              faceRuntime.metrics = faceRuntime.metrics || {};
+              faceRuntime.metrics.lastDescriptorMs = Math.round(performance.now() - descriptorStarted);
+              latest = selected;
+              drawWire(selected, "#3ddc84");
             }
           } catch (error) {
             taking = false;
@@ -6477,14 +7051,13 @@ function faceCapture({ heading, detail, mode, postUrl }) {
             });
           }
           if (!enroll) {
-            try { await submit(descriptor, samples, stop); }
+            try { await submit(descriptor, samples, () => stop(false)); }
             catch (error) {
-              locked = true;
               hideBusy();
               setTone("attention", "Try again");
               state.textContent = error?.message || MSG.unknown;
               if (progress) progress.textContent = "Try again";
-              stop();
+              stop(false);
               window.onFaceRejected?.(error);
             }
             taking = false;
@@ -6562,7 +7135,15 @@ function faceCapture({ heading, detail, mode, postUrl }) {
                   ...extra,
                 }
               : { descriptor, method: "face", ...extra };
+            const identifyStarted = performance.now();
             const payload = await postJson(${JSON.stringify(postUrl)}, body, enroll ? 12000 : ${API_TIMEOUT_MS});
+            if (!enroll) {
+              faceRuntime.metrics = faceRuntime.metrics || {};
+              faceRuntime.metrics.lastIdentifyMs = Math.round(performance.now() - identifyStarted);
+              window.__lastFaceTicket = payload?.faceTicket || null;
+              window.__lastFaceDescriptor = null;
+              try { console.log(JSON.stringify({ event: "face_station_timing", ...faceRuntime.metrics })); } catch (_) {}
+            }
             if (!enroll && !payload?.employee?.firstName) throw new Error(MSG.unknown);
             if (enroll) {
               finish();
@@ -6674,6 +7255,25 @@ function faceCapture({ heading, detail, mode, postUrl }) {
       const distance = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
       const width = distance(start, start + 3) || 1;
       return (distance(start + 1, start + 5) + distance(start + 2, start + 4)) / (2 * width);
+    }
+    async function descriptorFromTrackedFace(faceapi, video, found, options) {
+      const region = found?.alignedRect || found?.detection?.box;
+      if (region && typeof faceapi.extractFaces === "function" && typeof faceapi.computeFaceDescriptor === "function") {
+        const crops = await faceapi.extractFaces(video, [region]);
+        try {
+          const raw = await faceapi.computeFaceDescriptor(crops[0]);
+          const descriptor = Array.from(raw || []);
+          if (descriptor.length !== 128) throw new Error("The face scan was not usable.");
+          return descriptor;
+        } finally {
+          crops.forEach((crop) => {
+            try { crop.remove?.(); } catch (_) {}
+          });
+        }
+      }
+      const full = await faceapi.detectSingleFace(video, options).withFaceLandmarks().withFaceDescriptor();
+      if (!full?.descriptor || full.descriptor.length !== 128) throw new Error("Hold your head still.");
+      return Array.from(full.descriptor);
     }
     function headPose(points) {
       const mean = (items) => {
@@ -8844,12 +9444,24 @@ function kioskPage(code) {
  const facePanel = document.querySelector("#face-panel");
  let idleTimer = null;
  let successTimer = null;
+ let cameraPrivacyTimer = null;
  let nfcAbort = null;
+ function newAttemptId() {
+ return (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + "-" + Math.random().toString(16).slice(2);
+ }
  function clearIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
  function clearSuccessTimer() { if (successTimer) { clearTimeout(successTimer); successTimer = null; } }
+ function clearCameraPrivacy() { if (cameraPrivacyTimer) { clearTimeout(cameraPrivacyTimer); cameraPrivacyTimer = null; } }
  function armIdle(ms) {
  clearIdle();
  idleTimer = setTimeout(() => readyForNext(), ms || 45000);
+ }
+ function armCameraPrivacy(ms) {
+ clearCameraPrivacy();
+ cameraPrivacyTimer = setTimeout(() => {
+  try { window.__releaseFace?.(); } catch (_) {}
+  try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ }, ms || 45000);
  }
  function resetRecognition() { flow.innerHTML = ""; flow.classList.add("hidden"); }
  function stopAllReaders() {
@@ -8862,12 +9474,14 @@ function kioskPage(code) {
  if (result) result.hidden = true;
  const welcome = document.querySelector("#face-welcome");
  if (welcome) welcome.textContent = "";
+ window.__lastFaceDescriptor = null;
+ window.__lastFaceTicket = null;
  }
  function readyForNext() {
  clearIdle();
  clearSuccessTimer();
  stopAllReaders();
- try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ armCameraPrivacy(45000);
  resetRecognition();
  facePanel.classList.add("hidden");
  home.classList.remove("hidden");
@@ -8888,11 +9502,8 @@ function kioskPage(code) {
  intentLabel.textContent = leaving ? "Choose how to clock out" : "Choose how to clock in";
  if (brandLine) brandLine.innerHTML = leaving ? 'CLOK <em>OUT</em>' : 'CLOK <em>IN</em>';
  document.querySelector("#home-error").textContent = "";
- // Warm models + camera while the employee picks Face / NFC / QR.
- try {
- window.__clokItFace?.ensureModels?.();
- window.__clokItFace?.warmCamera?.()?.catch?.(() => {});
- } catch (_) {}
+ // Preload models only. Camera starts after explicit Face selection.
+ try { window.__clokItFace?.ensureModels?.(); } catch (_) {}
  armIdle(45000);
  }
  function showFlow(html) {
@@ -8940,7 +9551,7 @@ function kioskPage(code) {
  const identified = await api("/api/identify", proofBody(proof));
  const action = chosenAction(identified.suggestedAction);
  const gps = await readGps();
- try { render(await api("/api/clock", { ...proofBody(proof), action, gps })); }
+ try { render(await api("/api/clock", { ...proofBody(proof), action, gps, clientEventId: newAttemptId() })); }
  catch (error) {
  showFlow('<h1>' + String(error.message || "Could not record attendance.").replace(/[<>]/g, "") + '</h1><p><button class="primary" id="back" type="button">Next person</button></p>');
  document.querySelector("#back").onclick = readyForNext;
@@ -9020,7 +9631,7 @@ function kioskPage(code) {
  successTimer = setTimeout(() => {
   if (embedDone) {
    stopAllReaders();
-   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   armCameraPrivacy(45000);
    return;
   }
   readyForNext();
@@ -9029,6 +9640,8 @@ function kioskPage(code) {
 
  async function startNfc() {
  stopAllReaders();
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  showFlow('<h1>Tap NFC card</h1><p id="nfc-state">Hold the card on the reader.</p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
  document.querySelector("#back").onclick = readyForNext;
  armIdle(45000);
@@ -9065,7 +9678,7 @@ function kioskPage(code) {
  const pin = new FormData(event.target).get("pin");
  try {
  const identified = await api("/api/identify", { method: "qr", stationId: state.station.id, token });
- render(await api("/api/clock", { method: "qr", stationId: state.station.id, token, pin, action: chosenAction(identified.suggestedAction) }));
+ render(await api("/api/clock", { method: "qr", stationId: state.station.id, token, pin, action: chosenAction(identified.suggestedAction), clientEventId: newAttemptId() }));
  } catch (error) { document.querySelector("#err").textContent = error.message; }
  };
  }
@@ -9097,6 +9710,8 @@ function kioskPage(code) {
 
  async function startQr() {
  stopAllReaders();
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  showFlow('<p class="muted">QR pass</p><h1>Scan the employee pass</h1><p>Hold the personal QR in front of this camera. After the scan, enter that employee\u2019s PIN.</p><video class="qr-cam" id="qr-cam" autoplay muted playsinline></video><p id="qr-state">Looking for a QR code\u2026</p><p class="error" id="err"></p><p><button id="back" type="button">Back</button></p>');
  document.querySelector("#back").onclick = readyForNext;
  armIdle(60000);
@@ -9130,6 +9745,7 @@ function kioskPage(code) {
  stationId: state.station.id,
  token: raw,
  action: identified.suggestedAction === "ZONE_EXIT" ? "ZONE_EXIT" : "ZONE_ENTER",
+ clientEventId: newAttemptId(),
  }));
  } else {
  askQrPin(raw, identified.employee.firstName);
@@ -9152,6 +9768,7 @@ function kioskPage(code) {
 
  function startFace() {
  clearIdle();
+ clearCameraPrivacy();
  stopAllReaders();
  resetRecognition();
  home.classList.add("hidden");
@@ -9166,6 +9783,8 @@ function kioskPage(code) {
 
  function startPin() {
  stopAllReaders();
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
  showFlow('<h1>PIN</h1><form id="pin-form"><label>Employee number<input name="employeeNumber" autocomplete="off" required></label><label>PIN<input name="pin" inputmode="numeric" autocomplete="one-time-code" required></label><p><button class="primary" type="submit">Verify</button> <button id="back" type="button">Back</button></p><p class="error" id="err"></p></form>');
  document.querySelector("#back").onclick = readyForNext;
  armIdle(45000);
@@ -9186,7 +9805,13 @@ function kioskPage(code) {
  document.querySelector("#online").textContent = "Station online \xB7 " + payload.station.name;
  tick();
  setInterval(tick, 1000);
- try { window.__clokItFace?.ensureModels?.(); } catch (_) {}
+ try {
+ window.__clokItFace?.ensureModels?.().then(() => {
+  document.querySelector("#online").textContent = "Station online \xB7 " + payload.station.name + " \xB7 Face ready";
+ }).catch(() => {
+  document.querySelector("#online").textContent = "Station online \xB7 " + payload.station.name;
+ });
+ } catch (_) {}
  window.faceRequest = () => ({ stationId: state.station.id, action: state.intent || undefined });
  window.onFaceAttemptStart = () => {
  clearIdle();
@@ -9196,6 +9821,8 @@ function kioskPage(code) {
  armIdle(60000);
  };
  window.onFaceRejected = (error) => {
+ window.__lastFaceDescriptor = null;
+ window.__lastFaceTicket = null;
  showFaceFailure(error?.message || "Face not recognised.");
  };
  window.onFaceIdentified = async (payload, descriptor) => {
@@ -9209,6 +9836,7 @@ function kioskPage(code) {
  stationId: state.station.id,
  action,
  gps,
+ clientEventId: newAttemptId(),
  ...(payload.faceTicket
  ? { faceTicket: payload.faceTicket }
  : { descriptor }),
@@ -9237,14 +9865,22 @@ function kioskPage(code) {
  successTimer = setTimeout(() => {
   if (embed) {
    stopAllReaders();
-   try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+   armCameraPrivacy(45000);
    return;
   }
   readyForNext();
  }, 2200);
  return greeting;
  };
- document.querySelector("#face-back").onclick = () => readyForNext();
+ document.querySelector("#face-back").onclick = () => {
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ readyForNext();
+ };
+ window.addEventListener("pagehide", () => {
+ try { window.__releaseFace?.(); } catch (_) {}
+ try { window.__clokItFace?.releaseCamera?.(); } catch (_) {}
+ });
  document.querySelector("#pick-in").onclick = () => showMethods("CLOCK_IN");
  document.querySelector("#pick-out").onclick = () => showMethods("CLOCK_OUT");
  document.querySelector("#intent-back").onclick = readyForNext;
@@ -9311,9 +9947,54 @@ var index_default = {
       }
       return timed(html(`<p>${escapeText(message)}</p> <p><a href="/">Back</a></p>`, status), started);
     }
+  },
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runFaceIndexReconcile(env));
   }
 };
+async function syncFaceIndex(env, companyId, employeeId) {
+  try {
+    const { syncEmployeeFaceIndex: syncEmployeeFaceIndex2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
+    const result = await syncEmployeeFaceIndex2(env.DB, env.FACE_INDEX, { companyId, employeeId });
+    if (!result.ok) {
+      console.log(JSON.stringify({ event: "face_index_sync_failed", companyId, employeeId, reason: result.reason }));
+      try {
+        await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_sync_failed", message: result.reason || "Face index sync failed." });
+      } catch (_) {
+      }
+    }
+    return result;
+  } catch (error) {
+    console.log(JSON.stringify({ event: "face_index_sync_failed", companyId, employeeId, error: String(error?.message || error) }));
+    try {
+      await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_sync_failed", message: String(error?.message || error) });
+    } catch (_) {
+    }
+    return { ok: false, reason: String(error?.message || error) };
+  }
+}
+__name(syncFaceIndex, "syncFaceIndex");
+async function runFaceIndexReconcile(env) {
+  try {
+    const { reconcileFaceIndex: reconcileFaceIndex2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
+    const result = await reconcileFaceIndex2(env.DB, env.FACE_INDEX);
+    if (!result.ok) {
+      await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_reconcile_failed", message: `Face index reconcile ${result.status}: ${result.failed} failed.` });
+    }
+    return result;
+  } catch (error) {
+    console.log(JSON.stringify({ event: "face_index_reconcile_failed", error: String(error?.message || error) }));
+    try {
+      await recordIncident(env.DB, { path: "/face-index", status: 500, code: "face_index_reconcile_failed", message: String(error?.message || error) });
+    } catch (_) {
+    }
+    return { ok: false, reason: String(error?.message || error) };
+  }
+}
+__name(runFaceIndexReconcile, "runFaceIndexReconcile");
 async function route(request, env, url, ctx) {
+  const faceAsset = await serveFaceAsset(request, env, url.pathname, ctx);
+  if (faceAsset) return faceAsset;
   if (url.pathname === "/assets/mail-mark.png" || url.pathname === "/assets/mail-logo.png") {
     const assets = await Promise.resolve().then(() => (init_brand_assets(), brand_assets_exports));
     const b64 = url.pathname.endsWith("mail-logo.png") ? assets.MAIL_LOGO_PNG_BASE64 : assets.MAIL_MARK_PNG_BASE64;
@@ -9710,24 +10391,14 @@ async function dashboard(request, env, url, ctx) {
   if (faceDelete && request.method === "POST") {
     guard("face");
     await deleteFace(env.DB, user.company_id, faceDelete[1]);
-    try {
-      const { deleteFaceVectors: deleteFaceVectors2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
-      await deleteFaceVectors2(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceDelete[1] });
-    } catch (error) {
-      console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
-    }
+    await syncFaceIndex(env, user.company_id, faceDelete[1]);
     return redirect(`/app/employees/${faceDelete[1]}`);
   }
   const consentWithdraw = path.match(/^\/app\/employees\/([^/]+)\/consent\/withdraw$/);
   if (consentWithdraw && request.method === "POST") {
     guard("face");
     await withdrawFaceConsent(env.DB, user.company_id, consentWithdraw[1], user.id);
-    try {
-      const { deleteFaceVectors: deleteFaceVectors2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
-      await deleteFaceVectors2(env.FACE_INDEX, { companyId: user.company_id, employeeId: consentWithdraw[1] });
-    } catch (error) {
-      console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
-    }
+    await syncFaceIndex(env, user.company_id, consentWithdraw[1]);
     return redirect(`/app/employees/${consentWithdraw[1]}?withdrawn=1`);
   }
   const erasureMatch = path.match(/^\/app\/employees\/([^/]+)\/erasure$/);
@@ -9738,12 +10409,7 @@ async function dashboard(request, env, url, ctx) {
       reason: String(form.get("reason") || ""),
       actorUserId: user.id
     });
-    try {
-      const { deleteFaceVectors: deleteFaceVectors2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
-      await deleteFaceVectors2(env.FACE_INDEX, { companyId: user.company_id, employeeId: erasureMatch[1] });
-    } catch (error) {
-      console.log(JSON.stringify({ event: "face_index_delete_failed", error: String(error?.message || error) }));
-    }
+    await syncFaceIndex(env, user.company_id, erasureMatch[1]);
     return redirect("/app/employees?erased=1");
   }
   const payMatch = path.match(/^\/app\/employees\/([^/]+)\/pay$/);
@@ -9758,15 +10424,9 @@ async function dashboard(request, env, url, ctx) {
     guard("face");
     const body = await request.json();
     if (body.consent !== true) throw httpError3("Confirm biometric consent before saving a face template.", 400, "consent_required");
-    const captured = await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
+    await saveFaceTemplate(env.DB, user.company_id, faceMatch[1], body.samples);
     await notifyFaceEnrolled(env, user.company_id, faceMatch[1]);
-    try {
-      const { upsertFaceVectors: upsertFaceVectors2, deleteFaceVectors: deleteFaceVectors2 } = await Promise.resolve().then(() => (init_face_index(), face_index_exports));
-      await deleteFaceVectors2(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1] });
-      await upsertFaceVectors2(env.FACE_INDEX, { companyId: user.company_id, employeeId: faceMatch[1], samples: captured });
-    } catch (error) {
-      console.log(JSON.stringify({ event: "face_index_upsert_failed", error: String(error?.message || error) }));
-    }
+    await syncFaceIndex(env, user.company_id, faceMatch[1]);
     return json({ ok: true });
   }
   const photoMatch = path.match(/^\/app\/employees\/([^/]+)\/photo$/);
