@@ -11,7 +11,7 @@ const files = ["src/index.js", "src/clock.js", "src/crypto.js", "src/db.js", "sr
 const secretFile = readFileSync(new URL("../.dev.vars", import.meta.url), "utf8");
 const sessionSecret = secretFile.match(/^SESSION_SECRET=(.*)$/m)?.[1];
 const smtpPassword = secretFile.match(/^SMTP_PASSWORD=(.*)$/m)?.[1];
-const paystackSecret = secretFile.match(/^PAYSTACK_SECRET_KEY=(.*)$/m)?.[1];
+const redfacePaySecret = secretFile.match(/^REDFACE_PAY_SECRET=(.*)$/m)?.[1];
 const mailApiToken = secretFile.match(/^MAIL_API_TOKEN=(.*)$/m)?.[1];
 const mailMailboxId = secretFile.match(/^MAIL_MAILBOX_ID=(.*)$/m)?.[1] || "AC78ebed25f1b4f40d44628f942c9b";
 if (!sessionSecret || !mailApiToken) {
@@ -31,7 +31,7 @@ const metadata = {
     { type: "secret_text", name: "MAIL_API_TOKEN", text: mailApiToken },
     { type: "plain_text", name: "MAIL_MAILBOX_ID", text: mailMailboxId },
     { type: "plain_text", name: "PLATFORM_ADMINS", text: "info@redface.co.za" },
-    ...(paystackSecret ? [{ type: "secret_text", name: "PAYSTACK_SECRET_KEY", text: paystackSecret }] : []),
+    ...(redfacePaySecret ? [{ type: "secret_text", name: "REDFACE_PAY_SECRET", text: redfacePaySecret }] : []),
   ],
 };
 

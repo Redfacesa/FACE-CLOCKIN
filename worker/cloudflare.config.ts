@@ -17,7 +17,7 @@ export default defineConfig({
       SESSION_SECRET: bindings.secret(),
       MAIL_API_TOKEN: bindings.secret(),
       MAIL_MAILBOX_ID: bindings.text("AC78ebed25f1b4f40d44628f942c9b"),
-      PAYSTACK_SECRET_KEY: bindings.secret(),
+      REDFACE_PAY_SECRET: bindings.secret(),
       PLATFORM_ADMINS: bindings.text("info@redface.co.za,redfacesa@gmail.com,manacekapinga1@gmail.com"),
       SMTP_PASSWORD: bindings.secret(),
       SMTP_USER: bindings.text("info@redface.co.za"),

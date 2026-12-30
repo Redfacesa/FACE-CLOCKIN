@@ -11634,8 +11634,26 @@ async function settingsView(env, request, user, extras = {}) {
   });
 }
 __name(settingsView, "settingsView");
+async function redfacePay(env, path, body) {
+  const secret = String(env.REDFACE_PAY_SECRET || "").trim();
+  if (!secret) throw httpError3("Card payments are not connected yet.", 503, "paystack_missing");
+  const response = await fetch(`https://www.redfacepay.co.za${path}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${secret}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.ok === false) {
+    throw httpError3(payload.error || "RedFace Pay did not start that payment.", response.status >= 400 ? response.status : 502, "paystack_rejected");
+  }
+  return payload;
+}
+__name(redfacePay, "redfacePay");
 async function paystackCheckout(env, user, form, origin) {
-  if (!env.PAYSTACK_SECRET_KEY) throw httpError3("Card payments are not connected yet.", 503, "paystack_missing");
+  if (!env.REDFACE_PAY_SECRET) throw httpError3("Card payments are not connected yet.", 503, "paystack_missing");
   if (isComplimentaryEmail(user.email) || isComplimentaryEmail(user.contact_email)) {
     throw httpError3("Red Face workspaces stay complimentary. No Paystack charge is required.", 400, "complimentary");
   }
@@ -11654,33 +11672,24 @@ async function paystackCheckout(env, user, form, origin) {
   const amount = products[kind];
   if (!amount) throw httpError3("Choose business setup, the monthly plan, an NFC card, or card setup.", 400, "product_rejected");
   const callbackPath = user.company_status === "active" ? "/app/billing" : "/app";
-  const body = {
+  const payload = await redfacePay(env, "/api/ecosystem/pay/initialize", {
+    app: "clockin",
     email: user.email,
-    amount,
-    currency: PRICING.currency,
+    amount_cents: amount,
     callback_url: `${origin}${callbackPath}`,
     metadata: { kind, companyId: user.company_id, seats: kind === "plan" ? seats : void 0 }
-  };
-  const response = await fetch("https://api.paystack.co/transaction/initialize", {
-    method: "POST",
-    headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify(body)
   });
-  const payload = await response.json();
-  if (!payload.status || !payload.data?.authorization_url) throw httpError3(payload.message || "Paystack did not start that payment.", 502, "paystack_rejected");
-  return redirect(payload.data.authorization_url);
+  if (!payload.authorization_url) throw httpError3("RedFace Pay did not return a checkout link.", 502, "paystack_rejected");
+  return redirect(payload.authorization_url);
 }
 __name(paystackCheckout, "paystackCheckout");
 async function confirmPaystackReturn(env, user, url) {
   const reference = url.searchParams.get("reference") || url.searchParams.get("trxref");
-  if (!reference || !env.PAYSTACK_SECRET_KEY) return "";
-  const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-    headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` }
-  });
-  const payload = await response.json();
-  const data = payload.data;
-  if (!payload.status || data?.status !== "success") return "That payment was not completed.";
-  const meta = data.metadata ?? {};
+  if (!reference || !env.REDFACE_PAY_SECRET) return "";
+  const payload = await redfacePay(env, "/api/ecosystem/pay/verify", { reference }).catch(() => null);
+  const data = payload || {};
+  if (!payload || data.status !== "success") return "That payment was not completed.";
+  const meta = data.metadata && typeof data.metadata === "object" ? data.metadata : {};
   if (meta.companyId && meta.companyId !== user.company_id) return "That payment belongs to another company.";
   if (meta.kind === "setup") {
     await markCompanySetupPaid(env.DB, user.company_id, reference);
